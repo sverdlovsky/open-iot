@@ -52,7 +52,7 @@ Path versioning is visible and simple to route and document. A breaking change t
 }
 ```
 
-Typical status codes: `400` invalid input, `401` missing/invalid credentials, `404` unknown device, `413` telemetry payload too large, `429` telemetry too frequent, `500` internal failure. Error codes currently used include `invalid_request`, `unauthorized`, `not_found`, `telemetry_too_large`, `telemetry_too_frequent`, and `internal_error`.
+Typical status codes: `400` invalid input, `401` missing/invalid credentials, `404` unknown device, `413` telemetry payload too large, `429` telemetry too frequent, `500` internal failure. Error codes currently used include `invalid_request`, `unauthorized`, `hello_required`, `telemetry_too_large`, `telemetry_too_frequent`, and `internal_error`.
 
 ## Endpoint catalog
 

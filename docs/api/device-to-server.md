@@ -21,7 +21,7 @@ Registers a device or updates an already known device. The device sends the same
   "id": 101,
   "ip": "192.168.1.42",
   "pub_key": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----",
-  "owner_email": "chelik23@ya.ru",
+  "owner_email": "name@example.com",
   "name": "Hall thermometer",
   "kind": "thermometer",
   "room": "Hall"
@@ -102,11 +102,12 @@ Authorization: Bearer <DEVICE_API_TOKEN>
 
 ### Behavior
 
-1. Authenticate the token and resolve the device id.
-2. Update presence for every valid request, including a request whose telemetry is later rejected.
-3. If `telemetry` is present and accepted, insert one `Telemetry` row with server time `cat` and the payload. Nothing from the payload is interpreted in Stage 1.
-4. If telemetry is too large or arrives too frequently, reject the telemetry with `413` or `429` after recording presence; the device ignores the failure. Presence handling is described in [telemetry.md](../database/telemetry.md) and [state-and-presence.md](../architecture/state-and-presence.md).
-5. Return an empty `200` response in Stage 1. A future Stage may return a control payload here; see [roadmap.md](../architecture/roadmap.md).
+1. Authenticate the token.
+2. Update presence for every request, including a request whose telemetry is later rejected.
+3. Store the request through the `device_telemetry` PostgreSQL function. The function inserts one `Telemetry` row with the payload when `telemetry` is present; the `cat` column uses its `now()` default. Nothing from the payload is interpreted in Stage 1.
+4. If the device id is unknown, the function fails and the API returns `404` with error code `hello_required`. The device must send `POST /v1/dev/hello` again before retrying telemetry.
+5. If telemetry is too large or arrives too frequently, reject the telemetry with `413` or `429` after recording presence; the device ignores the failure. Presence handling is described in [telemetry.md](../database/telemetry.md) and [state-and-presence.md](../architecture/state-and-presence.md).
+6. Return an empty `200` response in Stage 1. A future Stage may return a control payload here; see [roadmap.md](../architecture/roadmap.md).
 
 ### Timing and limits
 
@@ -124,7 +125,7 @@ Authorization: Bearer <DEVICE_API_TOKEN>
 
 - `400` invalid JSON/body shape.
 - `401` missing or invalid device token.
-- `404` unknown device id.
+- `404` unknown device id, with code `hello_required`; the device should send `/v1/dev/hello` again.
 - `413` telemetry payload exceeds size limit.
 - `429` telemetry submitted too frequently.
 - `500` internal failure.

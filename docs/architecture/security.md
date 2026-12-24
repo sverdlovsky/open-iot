@@ -80,7 +80,7 @@ Devices only initiate outbound connections to the server. The server never dials
 - Telemetry payloads are accepted as arbitrary JSON dictionaries in Stage 1. The server does not validate device-kind schemas.
 - Payload size and submission frequency are limited by `MAX_TELEMETRY_BYTES` and `TELEMETRY_MIN_INTERVAL_SECONDS`.
 - There is no deduplication: retries would create separate rows.
-- Device timestamps are not trusted; the server sets `cat` with `now()`.
+- Device timestamps are not trusted; `cat` uses the database column default `now()`.
 
 ## Configuration and secrets
 

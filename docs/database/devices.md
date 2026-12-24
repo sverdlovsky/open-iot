@@ -26,7 +26,7 @@
 
 ## Registration upsert
 
-The device sends the same registration request on every boot.
+The device sends the same registration request on every boot. The `device_hello` PostgreSQL function performs the upsert, owner resolution, and owner link creation atomically. All `cat` columns use their `now()` defaults.
 
 For a new `id`:
 

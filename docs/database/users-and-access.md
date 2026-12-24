@@ -15,7 +15,7 @@
 - Users are not registered directly. There is no standalone signup endpoint and no user without devices.
 - When a device registers with a new `owner_email`, the server creates a user for that email.
 - The same auto-creation will happen when an owner shares a device with a new email in a future stage.
-- `name` is derived from the email local part before `@`. The first character is capitalized: `chelik23@ya.ru` becomes `Chelik23`. This is a legacy carry-over from an older Google-based auth system and is the current deterministic rule.
+- `name` is derived from the email local part before `@`. The first character is capitalized: `john23@example.com` becomes `John23`. This is a legacy carry-over from an older Google-based auth system and is the current deterministic rule.
 - The global `role` is set to `owner` for users created by device registration. Other roles are a future concern.
 - There is no email confirmation, password, admin approval, or server administrator concept. The device's possession of the shared device token is treated as sufficient for creating/binding the owner.
 - Email comparison is case-insensitive through the unique index. Normalize consistently when looking up users.

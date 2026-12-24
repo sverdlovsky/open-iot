@@ -12,7 +12,7 @@ There is no surrogate primary key. Multiple rows may be identical. Index `teleme
 
 ## Semantics
 
-- Each accepted telemetry packet is inserted as one row with server-generated time. Device clocks are not used for the timestamp.
+- Each accepted telemetry packet is inserted as one row with server-generated time through the `device_telemetry` PostgreSQL function. Device clocks are not used for the timestamp; `cat` uses its `now()` default.
 - `payload` is a dictionary of measurements. Example content for a thermometer includes temperature and humidity in the same packet. Exact keys are kind-specific and not validated by the server in Stage 1.
 - Telemetry means measurements, not control parameters. Device state is never stored here.
 - A telemetry-bearing heartbeat both updates presence and inserts a row. A telemetry-less heartbeat inserts nothing.

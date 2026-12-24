@@ -10,7 +10,7 @@ Returns metadata for devices linked to the authenticated user. It does not retur
 
 ```http
 GET https://api.example.com/v1/devices
-X-User-Email: chelik23@ya.ru
+X-User-Email: name@example.com
 ```
 
 Email matching against `Users.email` is case-insensitive.

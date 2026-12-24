@@ -19,6 +19,7 @@ Keep each ADR short. State the context, the decision, the consequences, and the 
 | `0003-device-certificates-and-public-keys.md` | Devices use pre-flashed key pairs and self-signed HTTPS certificates; clients verify the public key distributed by the server | Accepted (provisional) |
 | `0004-ephemeral-presence.md` | Presence is stored in memory or Redis, not PostgreSQL | Accepted (provisional) |
 | `0005-device-hello-telemetry-endpoints.md` | Canonical device endpoints are `/v1/dev/hello` and `/v1/dev/telemetry`; telemetry carries id in body and uses the Authorization header token | Accepted |
+| `0006-postgresql-functions-for-api-operations.md` | Registration, telemetry insertion, and device-list JSON formatting live in PostgreSQL functions | Accepted |
 
 ## Template
 

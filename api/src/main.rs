@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use axum::{
     Extension, Router,
-    body::Bytes,
+    body::{Body, Bytes},
     extract::DefaultBodyLimit,
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Json, Response},
@@ -12,7 +12,7 @@ use redis::aio::ConnectionManager;
 use serde::Deserialize;
 use serde_json::json;
 use socket2::{Domain, Socket, Type};
-use sqlx::{Acquire, postgres::PgPoolOptions};
+use sqlx::postgres::PgPoolOptions;
 use std::{
     collections::HashMap,
     env,
@@ -24,6 +24,7 @@ use tokio::net::TcpListener;
 use tower_http::cors::CorsLayer;
 
 const DEVICE_AUTH_HEADER_PREFIX: &str = "Bearer";
+const PRESENCE_REDIS_KEY: &str = "open-iot:presence";
 
 #[derive(Clone)]
 struct AppState {
@@ -31,6 +32,7 @@ struct AppState {
     device_api_token: String,
     max_telemetry_bytes: usize,
     telemetry_min_interval_ms: i64,
+    offline_timeout_ms: i64,
     presence: Presence,
 }
 
@@ -58,9 +60,9 @@ impl Presence {
         let now = unix_millis();
         if let Some(redis) = &self.redis {
             let mut conn = redis.clone();
-            let key = last_seen_key(device_id);
-            let _: () = redis::cmd("SET")
-                .arg(&key)
+            let _: () = redis::cmd("HSET")
+                .arg(PRESENCE_REDIS_KEY)
+                .arg(device_id)
                 .arg(now)
                 .query_async(&mut conn)
                 .await
@@ -70,6 +72,26 @@ impl Presence {
             memory.last_seen.insert(device_id, now);
         }
         Ok(())
+    }
+
+    async fn last_seen_snapshot_json(&self) -> Result<String> {
+        let values: HashMap<String, i64> = if let Some(redis) = &self.redis {
+            let mut conn = redis.clone();
+            let values: HashMap<String, i64> = redis::cmd("HGETALL")
+                .arg(PRESENCE_REDIS_KEY)
+                .query_async(&mut conn)
+                .await
+                .context("Failed to read presence snapshot from Redis")?;
+            values
+        } else {
+            let memory = self.memory.lock().unwrap_or_else(|err| err.into_inner());
+            memory
+                .last_seen
+                .iter()
+                .map(|(device_id, timestamp)| (device_id.to_string(), *timestamp))
+                .collect()
+        };
+        serde_json::to_string(&values).context("Failed to serialize presence snapshot")
     }
 
     async fn last_telemetry(&self, device_id: i32) -> Result<Option<i64>> {
@@ -106,10 +128,6 @@ impl Presence {
     }
 }
 
-fn last_seen_key(device_id: i32) -> String {
-    format!("open-iot:device:{device_id}:last_seen")
-}
-
 fn last_telemetry_key(device_id: i32) -> String {
     format!("open-iot:device:{device_id}:telemetry_last")
 }
@@ -141,9 +159,15 @@ async fn main() -> anyhow::Result<()> {
     let dsn = env::var("DATABASE_URL").context("Environment variable DATABASE_URL is not set!")?;
     let device_api_token = env::var("DEVICE_API_TOKEN")
         .context("Environment variable DEVICE_API_TOKEN is not set!")?;
+    if device_api_token.is_empty() {
+        anyhow::bail!("Environment variable DEVICE_API_TOKEN must not be empty");
+    }
 
     let _device_api_use_subdomain = parse_bool_env("DEVICE_API_USE_SUBDOMAIN", false)?;
-    let _device_offline_timeout_seconds = parse_u64_env("DEVICE_OFFLINE_TIMEOUT_SECONDS", 900)?;
+    let device_offline_timeout_seconds = parse_u64_env("DEVICE_OFFLINE_TIMEOUT_SECONDS", 900)?;
+    let offline_timeout_ms = i64::try_from(device_offline_timeout_seconds)
+        .context("Environment variable DEVICE_OFFLINE_TIMEOUT_SECONDS is too large")?
+        .saturating_mul(1000);
     let max_telemetry_bytes = usize::try_from(parse_u64_env("MAX_TELEMETRY_BYTES", 4096)?)
         .context("Environment variable MAX_TELEMETRY_BYTES is too large")?;
     let telemetry_min_interval_seconds = parse_u64_env("TELEMETRY_MIN_INTERVAL_SECONDS", 60)?;
@@ -174,6 +198,7 @@ async fn main() -> anyhow::Result<()> {
         device_api_token,
         max_telemetry_bytes,
         telemetry_min_interval_ms,
+        offline_timeout_ms,
         presence: Presence::new(redis),
     };
 
@@ -197,8 +222,9 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/v1/devices", get(devices))
         .merge(device_routes.clone())
-        .nest("/api/dev", device_routes)
+        .nest("/api", device_routes)
         .layer(DefaultBodyLimit::max(
             max_telemetry_bytes.saturating_add(64 * 1024),
         ))
@@ -304,6 +330,54 @@ async fn ready() -> StatusCode {
     StatusCode::OK
 }
 
+async fn devices(headers: HeaderMap, Extension(state): Extension<Arc<AppState>>) -> Response {
+    let email = match headers.get("x-user-email") {
+        Some(email) => email.to_str().unwrap().to_owned(),
+        None => {
+            return api_error(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "Missing X-User-Email header",
+            );
+        }
+    };
+
+    let presence_json = match state.presence.last_seen_snapshot_json().await {
+        Ok(value) => value,
+        Err(err) => {
+            tracing::error!(error = %err, "Failed to read presence snapshot");
+            return internal_error();
+        }
+    };
+
+    let response_json: (String,) =
+        match sqlx::query_as("SELECT get_devices($1, $2::jsonb, $3, $4)::text")
+            .bind(&email)
+            .bind(&presence_json)
+            .bind(state.offline_timeout_ms)
+            .fetch_one(&state.db)
+            .await
+        {
+            Ok(row) => row,
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to list devices");
+                return internal_error();
+            }
+        };
+
+    match Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(response_json.0))
+    {
+        Ok(response) => response,
+        Err(err) => {
+            tracing::error!(error = %err, "Failed to build devices response");
+            internal_error()
+        }
+    }
+}
+
 async fn hello(
     headers: HeaderMap,
     Extension(state): Extension<Arc<AppState>>,
@@ -364,88 +438,18 @@ async fn hello(
         );
     }
 
-    let user_name = user_name_from_email(&payload.owner_email);
-
-    let mut tx = match state.db.begin().await {
-        Ok(tx) => tx,
-        Err(err) => {
-            tracing::error!(error = %err, "Failed to begin registration transaction");
-            return internal_error();
-        }
-    };
-
-    let inserted: (bool,) = match sqlx::query_as(
-        "INSERT INTO Devices (id, ip, pub_key, name, kind, room) \
-         VALUES ($1, $2::inet, $3, $4, $5, $6) \
-         ON CONFLICT (id) DO UPDATE SET \
-             ip = EXCLUDED.ip, \
-             pub_key = EXCLUDED.pub_key, \
-             name = EXCLUDED.name, \
-             kind = EXCLUDED.kind, \
-             room = EXCLUDED.room \
-         RETURNING (xmax = 0)",
-    )
-    .bind(payload.id)
-    .bind(ip.to_string())
-    .bind(&payload.pub_key)
-    .bind(&payload.name)
-    .bind(&payload.kind)
-    .bind(payload.room.as_deref())
-    .fetch_one(&mut *tx)
-    .await
-    {
-        Ok(row) => row,
-        Err(err) => {
-            tracing::error!(error = %err, device_id = payload.id, "Failed to upsert device");
-            return internal_error();
-        }
-    };
-
-    if inserted.0 {
-        let user: (i32,) = match sqlx::query_as(
-            "INSERT INTO Users (email, name, role) \
-             VALUES ($1, $2, 'owner') \
-             ON CONFLICT ((lower(email))) DO UPDATE SET email = Users.email \
-             RETURNING id",
-        )
-        .bind(&payload.owner_email)
-        .bind(&user_name)
-        .fetch_one(&mut *tx)
-        .await
-        {
-            Ok(row) => row,
-            Err(err) => {
-                tracing::error!(
-                    error = %err,
-                    device_id = payload.id,
-                    "Failed to resolve owner user"
-                );
-                return internal_error();
-            }
-        };
-
-        if let Err(err) = sqlx::query(
-            "INSERT INTO Device_User_Links (device, user, role) \
-             VALUES ($1, $2, 'owner') \
-             ON CONFLICT (device, user) DO NOTHING",
-        )
+    if let Err(err) = sqlx::query("SELECT device_hello($1, $2::inet, $3, $4, $5, $6, $7)")
         .bind(payload.id)
-        .bind(user.0)
-        .execute(&mut *tx)
+        .bind(ip.to_string())
+        .bind(&payload.pub_key)
+        .bind(&payload.owner_email)
+        .bind(&payload.name)
+        .bind(&payload.kind)
+        .bind(payload.room.as_deref())
+        .execute(&state.db)
         .await
-        {
-            tracing::error!(
-                error = %err,
-                device_id = payload.id,
-                user_id = user.0,
-                "Failed to link owner to device"
-            );
-            return internal_error();
-        }
-    }
-
-    if let Err(err) = tx.commit().await {
-        tracing::error!(error = %err, device_id = payload.id, "Failed to commit registration");
+    {
+        tracing::error!(error = %err, device_id = payload.id, "Failed to register device");
         return internal_error();
     }
 
@@ -477,36 +481,32 @@ async fn telemetry(
         }
     };
 
-    let exists: (bool,) =
-        match sqlx::query_as("SELECT EXISTS (SELECT 1 FROM Devices WHERE id = $1)")
-            .bind(payload.id)
-            .fetch_one(&state.db)
-            .await
-        {
-            Ok(row) => row,
-            Err(err) => {
-                tracing::error!(error = %err, device_id = payload.id, "Failed to resolve device");
-                return internal_error();
-            }
-        };
+    let device_id = payload.id;
 
-    if !exists.0 {
-        return api_error(StatusCode::NOT_FOUND, "not_found", "Unknown device id");
-    }
-
-    if let Err(err) = state.presence.update_last_seen(payload.id).await {
-        tracing::error!(error = %err, device_id = payload.id, "Failed to update presence");
+    if let Err(err) = state.presence.update_last_seen(device_id).await {
+        tracing::error!(error = %err, device_id, "Failed to update presence");
         return internal_error();
     }
 
     let Some(telemetry) = payload.telemetry else {
+        if let Err(err) = sqlx::query("SELECT device_telemetry($1, NULL::jsonb)")
+            .bind(device_id)
+            .execute(&state.db)
+            .await
+        {
+            if is_unknown_device_error(&err) {
+                return hello_required_error();
+            }
+            tracing::error!(error = %err, device_id, "Failed to validate device heartbeat");
+            return internal_error();
+        }
         return StatusCode::OK.into_response();
     };
 
     let telemetry_json = match serde_json::to_string(&telemetry) {
         Ok(value) => value,
         Err(err) => {
-            tracing::error!(error = %err, device_id = payload.id, "Failed to serialize telemetry");
+            tracing::error!(error = %err, device_id, "Failed to serialize telemetry");
             return internal_error();
         }
     };
@@ -520,10 +520,10 @@ async fn telemetry(
     }
 
     let now = unix_millis();
-    let last_telemetry = match state.presence.last_telemetry(payload.id).await {
+    let last_telemetry = match state.presence.last_telemetry(device_id).await {
         Ok(value) => value,
         Err(err) => {
-            tracing::error!(error = %err, device_id = payload.id, "Failed to read telemetry rate limit");
+            tracing::error!(error = %err, device_id, "Failed to read telemetry rate limit");
             return internal_error();
         }
     };
@@ -538,18 +538,21 @@ async fn telemetry(
         }
     }
 
-    if let Err(err) = sqlx::query("INSERT INTO Telemetry (device, payload) VALUES ($1, $2::jsonb)")
-        .bind(payload.id)
+    if let Err(err) = sqlx::query("SELECT device_telemetry($1, $2::jsonb)")
+        .bind(device_id)
         .bind(&telemetry_json)
         .execute(&state.db)
         .await
     {
-        tracing::error!(error = %err, device_id = payload.id, "Failed to store telemetry");
+        if is_unknown_device_error(&err) {
+            return hello_required_error();
+        }
+        tracing::error!(error = %err, device_id, "Failed to store telemetry");
         return internal_error();
     }
 
-    if let Err(err) = state.presence.set_last_telemetry(payload.id, now).await {
-        tracing::error!(error = %err, device_id = payload.id, "Failed to update telemetry rate limit");
+    if let Err(err) = state.presence.set_last_telemetry(device_id, now).await {
+        tracing::error!(error = %err, device_id, "Failed to update telemetry rate limit");
         return internal_error();
     }
 
@@ -580,12 +583,27 @@ fn unauthorized_error() -> Response {
     )
 }
 
+fn hello_required_error() -> Response {
+    api_error(
+        StatusCode::NOT_FOUND,
+        "hello_required",
+        "Device is not registered; send hello again",
+    )
+}
+
 fn internal_error() -> Response {
     api_error(
         StatusCode::INTERNAL_SERVER_ERROR,
         "internal_error",
         "Internal server error",
     )
+}
+
+fn is_unknown_device_error(err: &sqlx::Error) -> bool {
+    match err {
+        sqlx::Error::Database(database_error) => database_error.code().as_deref() == Some("23503"),
+        _ => false,
+    }
 }
 
 fn api_error(status: StatusCode, code: &'static str, message: impl Into<String>) -> Response {
@@ -615,18 +633,6 @@ fn is_valid_email(email: &str) -> bool {
     match email.split_once('@') {
         Some((local, domain)) => !local.is_empty() && !domain.is_empty() && !domain.contains('@'),
         None => false,
-    }
-}
-
-fn user_name_from_email(email: &str) -> String {
-    let local = email
-        .split_once('@')
-        .map(|(local, _)| local)
-        .unwrap_or(email);
-    let mut chars = local.chars();
-    match chars.next() {
-        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
-        None => String::new(),
     }
 }
 
