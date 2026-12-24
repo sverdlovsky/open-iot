@@ -1,31 +1,27 @@
-CREATE TABLE Users (
-    id SERIAL PRIMARY KEY,
-    email TEXT NOT NULL,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL,
+CREATE TABLE Nodes (
+    id TEXT PRIMARY KEY,
+    ip INET NOT NULL,
     cat TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-CREATE UNIQUE INDEX users_email_lower_key ON Users (lower(email));
 
 CREATE TABLE Devices (
     id INT PRIMARY KEY,
+    node TEXT NOT NULL REFERENCES Nodes(id) ON DELETE RESTRICT,
     ip INET NOT NULL,
-    pub_key TEXT NOT NULL,
     name TEXT NOT NULL,
     kind TEXT NOT NULL,
     room TEXT,
-    vendor TEXT,
     cat TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE Device_User_Links (
+CREATE TABLE Telemetry (
+    cat BIGINT NOT NULL,
     device INT NOT NULL REFERENCES Devices(id) ON DELETE CASCADE,
-    user INT NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
-    role TEXT NOT NULL,
-    cat TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (device, user)
+    payload JSONB NOT NULL,
+    PRIMARY KEY (id, device)
 );
+
+CREATE INDEX telemetry_device_cat_idx ON Telemetry (device, cat DESC);
 
 CREATE TABLE Scenarios (
     id SERIAL PRIMARY KEY,
@@ -33,14 +29,6 @@ CREATE TABLE Scenarios (
     kind TEXT NOT NULL,
     cat TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-CREATE TABLE Telemetry (
-    cat TIMESTAMPTZ NOT NULL DEFAULT now(),
-    device INT NOT NULL REFERENCES Devices(id) ON DELETE CASCADE,
-    payload JSONB NOT NULL
-);
-
-CREATE INDEX telemetry_device_cat_idx ON Telemetry (device, cat DESC);
 
 CREATE OR REPLACE FUNCTION device_hello(
     p_id INT,
@@ -54,7 +42,6 @@ CREATE OR REPLACE FUNCTION device_hello(
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_inserted BOOLEAN;
     v_user_id INT;
     v_local_part TEXT;
     v_user_name TEXT;
@@ -68,7 +55,8 @@ BEGIN
         kind = EXCLUDED.kind,
         room = EXCLUDED.room;
 
-    SELECT id INTO v_user_id FROM Users
+    SELECT id INTO v_user_id
+    FROM Users
     WHERE lower(email) = lower(p_owner_email);
 
     IF v_user_id IS NULL THEN
@@ -141,14 +129,6 @@ AS $$
                                 'YYYY-MM-DD"T"HH24:MI:SS"Z"'
                             )
                         ELSE NULL
-                    END,
-                    'online',
-                    CASE
-                        WHEN p_presence ? (d.id::text) THEN
-                            to_timestamp(
-                                (p_presence ->> (d.id::text))::DOUBLE PRECISION / 1000.0
-                            ) >= now() - (p_offline_timeout_ms * INTERVAL '1 millisecond')
-                        ELSE FALSE
                     END
                 )
             ),
@@ -160,3 +140,4 @@ AS $$
     JOIN Users u ON u.id = l.user
     WHERE lower(u.email) = lower(p_email);
 $$;
+

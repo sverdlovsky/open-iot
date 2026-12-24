@@ -1,101 +1,82 @@
-# Roadmap and deferred ideas
+# Queued features and roadmap
 
-This file collects work that is intentionally outside Stage 1 and ideas that should not be lost. Nothing here is implemented unless another document explicitly says so.
+This file collects features that are queued after the MVP and ideas that should not be lost. Nothing here is implemented unless another document says so. The MVP is defined by the outdoor thermometer path in [system.md](system.md).
 
-## Remote control through heartbeat responses
+## Next: group-key encryption
 
-In Stage 1 the server never initiates a connection to a device and heartbeat responses are always empty. The device can still be behind NAT while reaching the server outbound.
+Encryption is the next feature after basic device-Node communication works. It is not part of MVP.
 
-Planned direction:
+- The first Node generates a symmetric group key and distributes it to all devices.
+- Synchronization creates a new key and applies it everywhere.
+- Any change to the list of Nodes also rotates the key.
+- Old keys are retained by Nodes and devices so a device that was offline during key distribution can synchronize later.
+- All requests on ports `45454` and `54545` require encryption with the group key: synchronization, parameter updates, state changes, hello/telemetry, and broadcast requests.
+- Requests that cannot be decrypted are ignored.
+- Port `4545` (HTTP web/API) and device `/health` on port `80` are outside the group-key encryption scheme. If HTTPS is needed for the web surface, use an external reverse proxy.
+- ESP32 encryption uses Mbed TLS.
 
-- A heartbeat normally returns `200` with an empty body.
-- When the server has pending control parameters for the device, it returns a non-empty payload in the heartbeat response.
-- The device applies the received parameters. Its next heartbeat/registration can reflect the new state.
-- This provides remote management for devices the client cannot reach directly, including devices shown as blue.
-- Further development should decide how pending changes are stored, delivered once or repeatedly, conflicted, and authenticated.
+## Synchronization and sync groups
 
-The blue status was originally described as "server can control it, changes apply on the next heartbeat" for this future mode. Until this exists, blue only means the direct client path is unavailable.
+Accounts are postponed indefinitely; synchronization groups replace them.
 
-## Decentralized mode
+- Synchronized Nodes form a group and all Nodes in the group get access to all devices of the other Nodes. There are no per-user roles in this model.
+- Nodes share their device lists with each other. Node list and Node information live in the `Nodes` table.
+- Data duplication between applications is planned; telemetry primary key `(device, id, part)` prevents duplicates, and conflicts are not expected.
+- Nodes can be added/removed from the group; these events rotate the encryption key as described above.
+- A Node knows its own devices and shares them with the group. Devices learn the list of Nodes from the `hello` response in the future so they can switch to another Node if their primary Node is unavailable.
+- Devices can be reassigned to another Node remotely (for example from a permanent Node to a temporary one). The NVS primary Node value takes precedence over the compiled fallback for this purpose.
+- Broadcast discovery: devices can broadcast to `45454` to find nearby clients/Nodes, and synchronized clients can broadcast to `54545` to find active devices. Any participant may initiate broadcasts; Nodes and devices decide individually whether to answer.
+- The device `hello` and `telemetry` HTTP paths on `45454` are defined; exact synchronization and broadcast message formats on `45454` and `54545` are still open.
 
-Decentralized operation is not abandoned, only deferred. The project has moved far from the original design, so details need revisiting.
+## Remote control for NATed devices
 
-Working idea:
+Devices behind NAT cannot accept direct requests on `54545`. Management through responses to telemetry submissions remains planned:
 
-- In decentralized mode there is no centralized telemetry storage.
-- Each device accumulates 24 hours of telemetry locally and exposes it as raw data on request for charting.
-- A pairing endpoint may replace some remote-control flows; it would close after the client-device connection is configured.
-- Centralized mode remains the opposite: devices do not accumulate measurements locally and send each sample immediately.
+- A device's telemetry submission may receive a non-empty response containing control parameters when the Node has pending changes.
+- The device applies those parameters when it receives them; this is the remote path for blue-status devices.
+- The existing queue/retry flow remains: a `200` response clears telemetry, while control responses need their own semantics once designed.
+- This path must be covered by group-key encryption.
+
+## Transport and network
+
+- UDP support is queued. `USE_UDP=false` means TCP for MVP; setting `USE_UDP=true` must fail fast/panic until UDP is implemented.
+- IPv6 support was considered earlier as an IPv6-only design and set aside because IPv6 availability is limited and security implications were undesirable. It remains an optional future addition.
+- Broadcast-based discovery on ports `45454` and `54545` is queued along with synchronization.
+
+## Firmware and devices
+
+- Firmware update through the app is an idea: the Node flashes a device and automatically transfers all parameters after flashing.
+- Mbed TLS integration on ESP32 is part of the encryption feature.
+- The indoor thermometer kind `thermometer_indoor` (SHT40, ESP32-C3) is documented; the outdoor kind `thermometer_outdoor` (DS18B20, ESP32-C3) is the MVP completion path.
+- Device deletion and reassignment between Nodes are not exposed yet.
+- Device-provided capabilities for dynamic UI and validation are an idea; `kind` remains free-form for now.
+- More dedicated kind modals can be added; unknown kinds use the generic switch modal.
 
 ## Scenarios
 
-Scenarios are not part of Stage 1. The `Scenarios` table and the visual scenario list exist as placeholders.
+Scenarios are not part of MVP; the `Scenarios` table and visual list are placeholders.
 
-Future work must define:
-
-- triggers and actions, which are not modeled yet;
-- where scenarios execute, since the server cannot reach a NATed device directly;
-- how scenarios interact with direct control and future heartbeat-delivered control;
-- ownership and sharing of scenarios.
-
-## Sharing and roles
-
-- An owner can later grant another user access to a device.
-- Adding a user who does not exist should create that user from the supplied email, just like device registration does.
-- The owner will choose roles for delegated users; the role model is not designed yet.
-- Sharing and role management are outside Stage 1.
-
-## Device lifecycle
-
-- Device deletion is planned but outside Stage 1.
-- Ownership transfer and unlinking should be designed together with deletion and key handling.
-- A device remains the same database row across re-flashing because `Devices.id` is factory-assigned.
-
-## Device identity and security hardening
-
-- Replace the shared `DEVICE_API_TOKEN` with per-device credentials.
-- Add token/credential rotation and revocation.
-- Add proper authentication of clients to devices (for example pairing or mutual TLS), rather than relying only on a device certificate and restricted distribution of its public key.
-- Add signed commands for future heartbeat-response control.
-- Revisit device key generation/rotation policy and browser handling of self-signed device certificates.
-- The current owner's email is provisioned at flashing time; `Users.name` is derived from the local part of the email.
-- Other authentication methods beyond upstream `ext_authz` with `X-User-Email` are planned at the end of the roadmap. Client authentication is delegated to that external service for now.
-
-## Network and transport
-
-- IPv6 support. An IPv6-only system was considered for reaching devices across subnets but was set aside because IPv6 availability is limited and the security implications were undesirable. It may be revisited as an additional option.
-- UDP transport. `USE_UDP=true` intentionally panics in Stage 1; HTTPS over TCP is the only implemented transport.
-
-## Device kinds and capabilities
-
-- Devices may advertise capabilities so the server and frontend can understand supported operations without hardcoding every kind.
-- Free-form `kind` remains the current model. Frontend uses a kind-specific modal when one exists and falls back to the generic switch modal otherwise.
-- Capability schemas and per-kind validation are ideas for later.
+- Triggers and actions are not modeled.
+- Execution location is undecided, especially for NATed devices.
+- Node/group and device links for scenarios are future work.
 
 ## Telemetry, charts, and retention
 
-- Telemetry validation is deferred until charts are added; payload schemas will depend on the kind and chart type.
-- Charts are planned per device. Parsing telemetry will depend on the requested chart.
-- Telemetry retention and partitioning are not implemented; the current table is not partitioned.
-- Telemetry currently uses arbitrary JSONB payloads and server-generated timestamps.
-- In centralized mode failed telemetry is intentionally dropped; no local buffering is planned.
+- Telemetry validation is deferred until charts exist; parsing depends on kind and chart type.
+- Charts are planned per device.
+- Telemetry is not partitioned and has no retention policy yet.
+- Telemetry stores arbitrary dictionary payloads with device timestamps.
+- Flattening of nested lists is defined now; nested dictionary contents are stored as is.
 
-## Frontend behavior
+## Frontend and experience
 
-- Automatic data refresh roughly once per minute is planned; Stage 1 uses manual page refresh.
-- After a direct state change, other clients see it only after refreshing. Real-time synchronization is not designed yet.
-- The weather widget currently covers the indoor/outdoor thermometer idea. A separate external weather/forecast provider is not defined yet.
+- The SPA is shared between desktop Tauri mode and server mode. The web refresh timer defaults to one minute and runs only while a page is open.
+- A separate external weather/forecast provider for the widget is not defined.
 - The scenarios UI remains non-functional until the scenario model exists.
+- Accounts and login UI are removed from the current model; sync groups are the future access model. Other authentication methods are not planned in the near term.
 
-## Operations
+## Application structure
 
-- Multiple server instances are not required. If an administrator chooses to run several instances, Redis is recommended for shared presence.
-- Presence in memory intentionally becomes red/offline after a restart; this is accepted behavior.
-- Moving telemetry to partitioned tables and adding retention jobs are future database work.
-
-## Ideas not yet scheduled
-
-- Device-provided capability descriptions for dynamic UI and validation.
-- A pairing endpoint for decentralized client-device setup.
-- Server heartbeat response used as a general remote configuration channel, including changing `HEARTBEAT_INTERVAL_SECONDS` and `TELEMETRY_EVERY_N_HEARTBEATS`.
-- Additional authentication backends beyond the external auth service.
+- `api/` and `web/` will be merged into the Tauri application. The project structure is not changed until that merge.
+- Each device kind has firmware under `firmware/`; ESP-IDF is the expected framework.
+- Multiple Nodes operate independently; synchronization is the way they exchange data. There is no separate server process mode beyond `--server` hiding the UI.

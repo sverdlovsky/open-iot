@@ -1,33 +1,8 @@
-# Kind: thermometer
+# Kind: thermometer (split)
 
-- Status: Draft — schema details are finalized with implementation.
-- Stage: 1
+The single `thermometer` kind was split into two kinds with different hardware and telemetry:
 
-## Purpose
+- [thermometer_indoor.md](thermometer_indoor.md): ESP32-C3 + SHT40
+- [thermometer_outdoor.md](thermometer_outdoor.md): ESP32-C3 + DS18B20
 
-The first devices are an indoor thermometer and an outdoor thermometer. Both use the `thermometer` kind. Their readings are displayed together in the weather/temperature widget on the frontend.
-
-## Telemetry
-
-A thermometer telemetry dictionary contains measurements sampled by the device. Temperature and humidity are expected in the same telemetry packet:
-
-```json
-{
-  "temperature": 22.4,
-  "humidity": 45
-}
-```
-
-Exact key names, units, precision, and optional fields must be finalized when the thermometer firmware and frontend widget are implemented, then recorded here. The server stores the dictionary without interpreting it.
-
-## State
-
-The control/state dictionary for thermometers is not defined yet. The common snapshot still returns both `state` and `telemetry`; a sensor with no controllable parameters may return an empty object. Any future parameters must be documented here.
-
-## Direct API
-
-A client probes each thermometer with `GET /v1/snapshot` and receives current `state` and `telemetry`. The weather widget combines the two thermometer result sets. The indoor/outdoor distinction and exact widget mapping are finalized with the frontend implementation.
-
-## Server behavior
-
-The server stores `kind = "thermometer"`, applies no kind-specific validation to telemetry in Stage 1, and returns the kind string in device metadata. The frontend selects the thermometer presentation based on this string.
+Use the split kind names in new firmware and documentation.

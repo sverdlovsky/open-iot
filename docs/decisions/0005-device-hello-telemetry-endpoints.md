@@ -1,6 +1,6 @@
 # ADR 0005: Device hello and telemetry endpoint contract
 
-- Status: Accepted
+- Status: Superseded by ADR 0007 and ADR 0008
 - Date: 2026-12-23
 
 ## Context

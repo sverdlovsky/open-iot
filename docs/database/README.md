@@ -1,44 +1,38 @@
 # Database overview
 
-PostgreSQL 19 is used for durable data. The current schema definition is `.config/postgres/init.sql`. There is no migration framework in place yet; changes to `init.sql` must be reflected in these documents.
+Each Node owns its durable data. By default a Node stores everything in a local SQLite database. When `DATABASE_URL` is set, it uses PostgreSQL instead. The reference PostgreSQL schema is `.config/postgres/init.sql`; SQLite uses equivalent types and the same logical fields and constraints.
+
+There is no migration framework in place yet. Schema changes must be reflected in `init.sql` when PostgreSQL is used and in the SQLite initialization code, plus these documents.
 
 ## Entity relationships
 
 ```mermaid
 erDiagram
-    Users ||--o{ Device_User_Links : "has access"
-    Devices ||--o{ Device_User_Links : "is shared with"
+    Nodes ||--o{ Devices : "is primary node for"
     Devices ||--o{ Telemetry : "produces"
 
-    Users {
-        int id PK
-        text email UK
-        text name
-        text role
+    Nodes {
+        text id PK
+        text ip
         timestamptz cat
     }
 
     Devices {
         int id PK
-        inet ip
-        text pub_key
+        text node FK
+        text ip
         text name
         text kind
         text room
-        text vendor
-        timestamptz cat
-    }
-
-    Device_User_Links {
-        int device PK, FK
-        int user PK, FK
-        text role
+        jsonb state
         timestamptz cat
     }
 
     Telemetry {
-        timestamptz cat
-        int device FK
+        text id PK
+        int part PK
+        int device PK, FK
+        bigint cat
         jsonb payload
     }
 
@@ -50,19 +44,31 @@ erDiagram
     }
 ```
 
-`Users.email` uniqueness is case-insensitive through the expression index `users_email_lower_key` on `lower(email)`. `Scenarios` is intentionally unrelated to the other entities in Stage 1 and has no active consumers.
+`Scenarios` is intentionally unrelated to the other entities and has no active consumers.
 
-| Table | Purpose | Stage 1 active |
+## Engine differences
+
+| Concern | SQLite (default) | PostgreSQL (`DATABASE_URL`) |
 | --- | --- | --- |
-| `Users` | User identity derived from email, created when a device declares an owner or when access is shared in the future | Yes |
-| `Devices` | Device identity, reported IPv4 address, public key, and descriptive metadata | Yes |
-| `Device_User_Links` | Per-device access links and roles | Yes |
-| `Telemetry` | Stored measurement packets from devices | Yes |
+| JSON fields (`state`, `payload`) | JSON text | `JSONB` |
+| Node creation time (`cat`) | UTC timestamp value | `TIMESTAMPTZ` |
+| Telemetry device time (`cat`) | Unix timestamp seconds | `BIGINT` Unix timestamp seconds |
+| Foreign keys | Enabled per connection | Native constraints |
+
+Rust code should expose the same operations and domain types for both engines. Avoid engine-specific SQL in business logic where a straightforward shared query is possible. PostgreSQL-only functions are no longer part of the API layer; device hello, telemetry insertion, and device listing are implemented through the shared storage operations.
+
+## Tables
+
+| Table | Purpose | MVP active |
+| --- | --- | --- |
+| `Nodes` | Known Nodes, including the local Node and future synchronized Nodes | Yes |
+| `Devices` | Device identity, primary Node link, reported address, metadata, and state representation | Yes |
+| `Telemetry` | Stored measurement dictionaries with device-assigned id and timestamp | Yes |
 | `Scenarios` | Reserved scenario metadata | No, placeholder |
 
 Detailed files:
 
-- [users-and-access.md](users-and-access.md)
+- [nodes.md](nodes.md)
 - [devices.md](devices.md)
 - [telemetry.md](telemetry.md)
 - [scenarios.md](scenarios.md)
@@ -70,38 +76,27 @@ Detailed files:
 ## Schema conventions
 
 - Table names are capitalized as in the existing schema. Column names are lowercase.
-- `cat` is the creation timestamp everywhere. It is `TIMESTAMPTZ NOT NULL DEFAULT now()`. The short name is intentional and should be kept.
-- Primary keys are integers. User ids use `SERIAL`; device ids are supplied by provisioning.
-- Foreign keys use explicit `ON DELETE CASCADE` where child rows have no meaning without the parent.
-- Lists of user-visible choices such as `role`, `kind`, and `room` are `TEXT` for now. `kind` is explicitly free-form; roles are not finalized. Do not add restrictive enums without updating the affected domain documents.
-- Timestamps are stored in UTC-capable `TIMESTAMPTZ` and serialized as RFC 3339 UTC in APIs.
-- Email uniqueness is enforced case-insensitively through a unique index on `lower(email)`.
-
-## Database functions
-
-The API delegates multi-step writes and device-list JSON formatting to PostgreSQL functions defined in `.config/postgres/init.sql`:
-
-- `device_hello(...)`: upserts a device; for a new device id it also resolves or creates the owner user and creates the `owner` link.
-- `device_telemetry(p_device, p_payload)`: stores a telemetry row when `p_payload` is present and validates the device for heartbeat-only requests; an unknown device raises SQLSTATE `23503`.
-- `get_devices(p_email, p_presence, p_now_ms, p_offline_timeout_ms)`: returns the complete `{"devices": [...]}` JSONB response, merging presence data passed by the API and formatting `last_seen` as RFC 3339 UTC.
-
-Functions do not supply `cat`; all creation timestamps use the column `DEFAULT now()`.
+- `cat` is the conventional time column. In entity tables (`Nodes`, `Devices`) it is a creation timestamp. In `Telemetry` it is the device-provided measurement time in Unix seconds.
+- Primary keys are explicit. Device ids are supplied by provisioning. Telemetry identity combines device, packet id, and flattened part.
+- `kind` and `room` are `TEXT`; `kind` is free-form.
+- Foreign keys use explicit deletion behavior. Telemetry is deleted with its device. Device-to-Node links restrict Node deletion.
+- Timestamps for entity creation are UTC values. Telemetry timestamps are Unix timestamps in seconds produced by the device.
 
 ## What is intentionally absent
 
-Stage 1 has no server-side device state, desired state, command queue, device secrets, sharing invitations, or scenario actions. State lives only on devices. Presence lives in memory or Redis, not in PostgreSQL.
+There are no users, accounts, ownership links, roles, tokens, device public keys, certificates, desired-state queues, or presence tables. Device state is represented on the device in NVS and mirrored in `Devices.state`; actual device state remains independent of the database. Synchronization group tables are not designed yet.
 
 ## Cross-table invariants
 
-- A device has exactly one owner link after creation.
-- A user is only created as part of device ownership or future sharing; creating a standalone user is not a feature.
+- Every device references one primary Node.
+- A device has one state dictionary in the database; it is updated by a web state-update request or when the device sends `hello`.
 - Telemetry rows belong to a device and are deleted with it.
-- Device links are deleted with either the device or the user.
+- A telemetry packet is unique by `(device, id)`; flattened parts are distinguished by `(device, id, part)`.
 - Device IP values are not unique.
 
 ## Changing the schema
 
-1. Update `.config/postgres/init.sql` (or the migration mechanism once one exists).
+1. Update `.config/postgres/init.sql` and the SQLite initialization code as needed.
 2. Update `database/README.md` and the owning table document.
-3. Update any affected endpoint documents and invariants.
+3. Update affected protocol and architecture documents.
 4. Record provisional or architectural tradeoffs in an ADR.

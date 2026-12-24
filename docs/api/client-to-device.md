@@ -1,101 +1,43 @@
-# Direct client-to-device API
+# Client-to-device surface
 
-Devices run a small HTTPS server for direct access. The browser uses the device `ip` and the device HTTPS port from server metadata, and validates the device self-signed certificate against `pub_key`.
+Devices expose direct interfaces for web clients and Nodes:
 
-Base URL:
+| Port | Interface | Purpose |
+| --- | --- | --- |
+| `80` | `GET /health` | Plain liveness check returning `200`. |
+| `54545` | Direct API | State updates and direct interaction from clients/Nodes; future broadcast discovery. |
 
-```text
-https://{device.ip}:${DEVICE_HTTPS_PORT}
-```
+The device owns its actual state in NVS. The Node database stores a mirror for the web interface. The web client reads state and telemetry from the Node API; the `/health` endpoint is the only device response used directly by the web client for status checks.
 
-`DEVICE_HTTPS_PORT` defaults to `443`. This port/address convention is provisional; see [security.md](../architecture/security.md) and [roadmap.md](../architecture/roadmap.md).
-
-All requests have the same envelope regardless of kind. Interpretation of the dictionaries inside depends on the device `kind`.
-
-## GET /v1/snapshot
-
-Requests an immediate snapshot from the device. This is the common probe used when the client loads or refreshes the page and when the weather widget requests thermometer readings.
-
-### Request
+## Health endpoint
 
 ```http
-GET https://192.168.1.42:443/v1/snapshot
+GET http://{device.ip}/health
 ```
 
-No device id is sent. The intended access gate is successful certificate validation against the public key supplied by the server.
+- Returns `200` when the device is alive.
+- Used by the web client at page load and on each refresh timer tick, default `REFRESH_INTERVAL_SECONDS=60`.
+- Not encrypted by the group key in the future encryption feature.
+- Port `80` is plain HTTP and MVP has no TLS.
 
-### Response
+## Direct device port `54545`
 
-`200 OK`:
+- Receives requests from web clients/Nodes for device interaction, including state changes and future operations.
+- State changes initiated in the UI go through the Node API first: the Node updates the database state mirror and attempts to send the new parameters to the device on this port when reachable.
+- The physical device applies accepted changes and persists state parameters in NVS. The database mirror remains independent of the actual device state until a successful device update or `hello`.
+- Exact request/response shapes and paths are not fixed yet; they will be defined separately per kind where needed.
+- Port `54545` is plaintext in MVP. Group-key encryption is queued as the next feature and will cover all requests on this port, including synchronization and parameter updates.
+- In the future, synchronized clients may broadcast on `54545` to find active devices. Any participant may send a broadcast; devices decide individually whether to answer.
 
-```json
-{
-  "state": {},
-  "telemetry": {
-    "temperature": 22.4,
-    "humidity": 45
-  }
-}
-```
+## NAT and status
 
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `state` | JSON object | Complete dictionary of control parameters held by the device. Empty or `{}` when the kind has no parameters. |
-| `telemetry` | JSON object | Measurements taken immediately at request time, in the same dictionary format stored by the server. |
+- If `/health` fails on port `80` but the device's latest telemetry timestamp is within `DEVICE_OFFLINE_TIMEOUT_SECONDS`, the frontend shows blue: the client cannot reach the device directly, likely because of NAT.
+- If `/health` fails and latest telemetry is older than timeout or absent, the frontend shows red.
+- If `/health` succeeds, the state mirror determines gray (off) / green (on) according to kind.
+- Management through telemetry responses remains planned for NATed devices; see [roadmap.md](../architecture/roadmap.md).
 
-- Measurements are taken now and returned as plain telemetry values, not wrapped in a server telemetry packet.
-- The response does not contain database ids or server timestamps.
-- `state` is stored only on the device. The server never receives this snapshot.
-- Kind-specific keys are documented under `docs/device-kinds/`.
+## Security
 
-## PATCH /v1/state
-
-Updates device state parameters directly. Used for actions such as power on/off, changing color, or changing target values depending on kind.
-
-### Request
-
-```json
-{
-  "state": {
-    "power": "on"
-  }
-}
-```
-
-The path update is applied to the device's state. Keys omitted from the document are left unchanged. The exact accepted keys and value types are kind-specific.
-
-### Behavior
-
-- The device applies the partial update to its local state and returns `200` to every valid concurrent request. There is no optimistic locking; the last write wins.
-- State parameters are only stored in device memory or persistent storage, never on the server.
-- State is requested by clients together with telemetry on the first snapshot. There is no server-side cache.
-- After a direct change, another client sees the new state only after another snapshot/refresh. Automatic synchronization is future work.
-
-### Response
-
-`200 OK` with the updated full state:
-
-```json
-{
-  "state": {
-    "power": "on"
-  }
-}
-```
-
-### Errors
-
-`400` invalid body or unsupported parameter value, `405` unsupported method, `500` device-side failure. Exact kind-specific validation errors can be added when each kind is implemented.
-
-## Reachability and frontend status
-
-- If the request fails due to network reachability while the server reports the device online, the frontend displays blue.
-- If the server reports the device offline, the frontend displays red without treating direct failure as blue.
-- If the request succeeds, `state` determines gray (off) or green (on), depending on kind.
-- The server does not participate in direct requests and cannot determine their success.
-
-## Security and browser constraints
-
-- The device certificate is self-signed and validated against `pub_key`. Browsers may reject self-signed certificates or mixed-content connections from an HTTPS frontend; this is an accepted provisional risk tracked in the roadmap and security documents.
-- HTTPS authenticates the device to the client; it does not authenticate the client to the device. No mutual authentication or pairing exists in Stage 1.
-- Direct control works only when the client has network reachability. NAT traversal, remote control via heartbeat responses, and IPv6 are future work.
+- MVP has no authentication, device token, certificate, public key, or HTTPS. Anyone who can reach the device network ports can interact with it.
+- Devices do not expose control over port `80`; that port only serves `/health`.
+- Group-key encryption on `54545` is queued and must be implemented before exposing this port beyond trusted networks.

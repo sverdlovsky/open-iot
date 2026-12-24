@@ -1,48 +1,51 @@
 # Architecture overview
 
-open-iot uses a centralized server for identity, device metadata, presence, and telemetry, while direct client-to-device control bypasses the server. Stage 1 implements this centralized mode only. The server runs continuously on a home server, serves the frontend and client API, and accepts outbound device registration, heartbeats, and telemetry. It never initiates connections to devices.
+open-iot is decentralized around **Nodes**. A Node is one instance of the unified Tauri application: it always runs the backend, and either shows the SPA in a desktop window or runs headless with `--server` and serves the SPA over HTTP on port `4545`. There is no separate central server or separate client application.
+
+Devices are ESP32-C3 nodes that talk to their primary Node on port `45454`, store their own state in NVS, and expose health and control endpoints on ports `80` and `54545`. The web interface reads device metadata, state, and telemetry from the Node database, while reachability is checked by calling each device's `/health` endpoint directly.
 
 ```mermaid
 flowchart LR
     User([User])
-    Client[Client SPA]
-    Auth[External auth service]
-    Server[open-iot server]
-    DB[(PostgreSQL)]
-    Presence[(Memory or Redis)]
+    Web[Web client SPA]
+    Proxy[Optional reverse proxy]
+    Node[Node Tauri app]
+    DB[(SQLite or PostgreSQL)]
     Device[ESP32 device]
+    Other[Other Nodes - future]
 
-    User --> Client
-    Client -->|client API request| Auth
-    Auth -->|validated request with X-User-Email| Server
-    Server -->|frontend and device metadata| Client
-
-    Server -->|users, devices, telemetry| DB
-    Server -->|last seen timestamp| Presence
-
-    Device -->|registration, heartbeat, optional telemetry| Server
-    Client -->|direct HTTPS snapshot and state updates| Device
+    User --> Web
+    Web -->|HTTP /api on :4545| Proxy
+    Proxy -->|forwards :4545| Node
+    Node -->|serves frontend on :4545| Web
+    Node <-->|device state and telemetry| DB
+    Device -->|hello and telemetry :45454| Node
+    Node -->|state updates :54545| Device
+    Web -->|health check :80| Device
+    Node -.->|sync and discovery :45454| Other
+    Web -.->|broadcast discovery :54545| Device
 ```
 
 ## Components
 
-- **Client SPA** serves the single-page interface. It loads device metadata from the server, probes devices directly, and derives status colors from presence and direct reachability.
-- **External auth service** authenticates users and injects `X-User-Email` before requests reach the client API.
-- **Server** is a Rust/Axum application. It serves static frontend assets, exposes the client API at `api.${DOMAIN}` and the device API at `dev.api.${DOMAIN}` or `/api/dev`, stores durable data in PostgreSQL, and keeps presence in memory or Redis.
-- **PostgreSQL** stores users, ownership links, devices, telemetry, and the inactive scenario table.
-- **Memory or Redis** stores ephemeral presence. In-memory presence is lost on server restart; Redis is optional and recommended only when running multiple server instances.
-- **ESP32 device** registers on boot, sends periodic heartbeats with optional telemetry, and runs a small HTTPS server for direct client requests. Device state and private keys stay on the device.
+- **Node** is the Tauri application. Its backend is always active. In normal mode it displays the SPA in the Tauri window. In server mode (`--server`) it hides the UI and serves the SPA on `4545` at `/`, exposes Node API under `/api/`, and returns `200` on `/health`.
+- **Web client SPA** is the same frontend in both modes. It reads devices, state, and telemetry from the Node database and calls device `/health` directly on port `80` to determine reachability.
+- **Database** is SQLite by default and PostgreSQL when `DATABASE_URL` is set. Each Node stores its own local data.
+- **Device** is an ESP32-C3 device running ESP-IDF firmware. It sends `hello` on boot, periodically samples measurements into an in-memory telemetry queue, and sends the queue to its primary Node. State parameters live in NVS.
+- **Optional reverse proxy** can terminate HTTPS for the Node HTTP port `4545` if the deployment needs it. The Node itself serves plain HTTP in MVP.
 
 ## Important boundaries
 
-- The server does not know device state, expose current telemetry to clients, or determine direct client-to-device reachability.
-- Direct control works only when the client has network access to the device. Devices behind NAT remain visible to the server through outbound heartbeats but may show the blue unreachable status.
-- Remote control through heartbeat responses and decentralized mode are deferred. See [roadmap.md](roadmap.md).
+- There is no authentication, account system, server password, device token, or traffic encryption in MVP. Port `4545` is trusted at the network level or protected by an external reverse proxy.
+- A device belongs to one primary Node. The compiled primary Node address is used only when NVS has no value; NVS wins afterwards.
+- Synchronization between Nodes is a queued feature. Synchronized Nodes will form a group where every Node sees all devices of the other Nodes. There are no per-user accounts.
+- Group key encryption is the next queued feature after basic device-Node communication. It applies to ports `45454` and `54545` and is not part of port `4545` or device `/health` on port `80`.
+- Remote management of NATed devices through telemetry responses remains planned. See [roadmap.md](roadmap.md).
 
 ## Detailed documents
 
-- [system.md](system.md): actors, Stage 1 scope, and data flow
-- [state-and-presence.md](state-and-presence.md): heartbeats, presence, and status colors
-- [security.md](security.md): trust boundaries, authentication, and known risks
-- [configuration.md](configuration.md): server and device settings
-- [roadmap.md](roadmap.md): deferred features and ideas
+- [system.md](system.md): actors, MVP scope, ports, and data flows
+- [state-and-status.md](state-and-status.md): state, telemetry timing, health checks, and status colors
+- [security.md](security.md): trust boundaries, MVP exposure, and queued encryption
+- [configuration.md](configuration.md): Node, firmware, and port settings
+- [roadmap.md](roadmap.md): queued features and ideas

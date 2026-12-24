@@ -1,54 +1,63 @@
 # Frontend
 
-The frontend is a SvelteKit single-page application under `web/`. The visual layout is ahead of backend integration. Do not treat current scripts, demo data, fetch examples, or the types in `web/src/lib/stores.ts` as contracts.
+The frontend is a SvelteKit single-page application under `web/`. The same SPA is rendered inside the Tauri desktop window and served by a Node in server mode over HTTP on port `4545`. The visual implementation is ahead of backend integration; do not treat current scripts, demo data, or the types in `web/src/lib/stores.ts` as contracts.
 
 ## Layout
 
-- The main page is a dashboard with a device list, a weather/temperature widget, and a scenarios list.
-- The header contains room filters, a clock, notifications, and an account/login area that works with the external auth service.
-- Device cards support a primary action (quick power toggle by tapping) and a secondary action (long press or right click) that opens a modal for that device.
-- The modal is selected by device `kind`. Kinds without a dedicated modal use the generic switch modal (`Switch.svelte`), showing the device name and a power control.
-- The scenarios section and report cards are visual-only placeholders until their backend features exist.
+- The main page is a dashboard with a device list, a weather/temperature widget, and a scenarios list placeholder.
+- The header contains room filters, a clock, and a notifications/account area from the old visual design. Accounts and login were removed from the architecture; the account UI is obsolete unless repurposed.
+- Device cards support a primary action such as a power toggle and a secondary action (long press or right click) that opens a modal for the device.
+- The modal is selected by device `kind`. Kinds without a dedicated modal use the generic switch modal (`Switch.svelte`) showing the device name and a power control.
+- The scenarios section and report cards are visual-only placeholders until their features exist.
 
 ## Data flow
 
-1. The client obtains the list of accessible devices from `GET https://api.${DOMAIN}/v1/devices`. The response contains metadata only: id, IP, public key, name, kind, room, last-seen time, and online flag.
-2. The client probes each device directly with `GET /v1/snapshot` using the device IP, HTTPS port, and public key. Readings are taken by the device at request time.
-3. The response provides `state` and `telemetry`. The frontend interprets them according to `kind`.
-4. State changes from the UI are sent directly to the device with `PATCH /v1/state`, not to the server. The server does not store state or current telemetry.
-5. The weather widget displays readings from the indoor and outdoor thermometers together. Both devices use the `thermometer` kind. The visualization should show both values in one widget.
+1. The web client calls the Node API (`/api/...` on port `4545` in server mode). Device metadata, the state mirror, and stored telemetry are read from the Node database.
+2. For each device it calls `GET http://{device.ip}/health` on port `80` to check whether the device is directly reachable. This is the only device response the web client reads outside the Node database.
+3. The weather widget displays temperature from stored telemetry in the database. For the MVP completion path, the outdoor thermometer `thermometer_outdoor` sends temperature to the Node, the Node stores it in SQLite, and the widget displays that stored value.
+4. State displayed by the web always comes from the Node database mirror (`Devices.state`), not directly from the device. The physical state remains independent and lives in device NVS.
+5. When a user changes state from a UI element, the request goes to the Node API, which updates the database mirror and attempts to deliver the change to the device on port `54545` when reachable. The device may later report its actual state in `hello`.
 
-The frontend never receives device state or current telemetry from the server.
+The frontend does not receive state directly from devices. Concrete `/api/...` paths and direct device request shapes are to be finalized with the Node HTTP and device APIs.
 
 ## Status colors
 
-Status colors are derived on the frontend from server metadata plus direct probe results. Precise precedence is in [state-and-presence.md](../architecture/state-and-presence.md):
+Status colors combine database telemetry time with the direct `/health` result. Precedence is documented in [state-and-status.md](../architecture/state-and-status.md):
 
-- red: server reports the device offline / stale heartbeat;
-- blue: server reports the device online, but the direct probe failed;
-- gray: direct probe succeeded and the device state is off;
-- green: direct probe succeeded and the device state is on.
+- red: `/health` fails and no recent telemetry exists within timeout;
+- blue: `/health` fails but the device's latest telemetry is within timeout (typically NAT/unreachable directly);
+- gray: `/health` succeeds and the state mirror reports off;
+- green: `/health` succeeds and the state mirror reports on.
 
-A small gray `last_seen` text under the device helps estimate when the next heartbeat and potential server-delivered parameters may arrive. In Stage 1 blue means direct control is unavailable; remote control through heartbeat responses is future work.
+The latest telemetry time is a small gray text under the device and helps estimate when the device last reached its Node.
 
-## Refresh and concurrency
+## Refresh
 
-- Stage 1 refreshes through a manual page refresh.
-- Automatic refresh roughly once per minute is planned for a later stage.
-- Two clients updating state concurrently both receive `200`; last write wins.
-- Other clients see a direct state change only after another snapshot/refresh.
+- The web page owns the refresh loop. On load and on timer ticks it fetches data from the Node API and checks each device `/health`.
+- `REFRESH_INTERVAL_SECONDS` defaults to `60` and is configurable as a setting.
+- Because refresh is initiated by the web page, a Node with no open page does not poll devices or hit the database in the background.
+- Two clients updating state concurrently both receive success; last write wins.
+- Other clients see updates on their next refresh.
 
 ## Authentication
 
-Login and account screens are provided through the external auth service, not the server API. The server API expects `X-User-Email` to be injected by the upstream service. There is no frontend-side JWT validation contract in this repository.
+MVP has no accounts, login, JWT, or server password. Any user who can open the Node page on port `4545` can interact with it. HTTPS or access restriction can be added by placing port `4545` behind nginx or another reverse proxy.
 
 ## Weather widget
 
-The widget shows indoor and outdoor thermometer data obtained via direct snapshots from the two thermometer devices. Any additional external forecast provider is not defined yet; see the roadmap.
+- The MVP acceptance path uses the outdoor thermometer (`thermometer_outdoor`, DS18B20 + ESP32-C3) and reads its temperature from stored telemetry in the database.
+- The indoor thermometer (`thermometer_indoor`, SHT40 + ESP32-C3) uses the same widget and database pipeline.
+- An external weather/forecast provider is not defined; see the roadmap.
 
 ## Scenarios
 
-The scenario list is present visually, but scenarios are outside Stage 1 and have no working backend contract.
+The scenario list is visual only; scenarios are not part of MVP and have no working backend contract.
+
+## Direct device traffic
+
+- Device `/health` is called on port `80`.
+- Direct device interactions, including state updates and future broadcast discovery, use port `54545`. Exact request paths and payloads are still being designed.
+- MVP uses plain HTTP with no certificates or tokens; group-key encryption on `54545` is the next queued feature.
 
 ## Updating this document
 

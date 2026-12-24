@@ -1,18 +1,20 @@
 Open IoT
 ========
 
-Open IoT is a self-hosted platform for controlling ESP32-based IoT devices from a single-page web client. It combines a centralized server with direct local control:
+Open IoT is a self-hosted, decentralized platform for ESP32-based IoT devices. The client and server are unified into one Tauri application called a Node.
 
-- the server runs continuously on a home server, stores users, devices, and telemetry, and provides device metadata to clients;
-- devices register with the server and send periodic heartbeats with optional telemetry;
-- clients connect directly to reachable devices over HTTPS to read state and telemetry or change device parameters.
+- A Node always runs its backend. In desktop mode it shows the SPA in a Tauri window; with `--server` it runs headless and serves the SPA, API, and `/health` over HTTP on port `4545`.
+- Devices such as ESP32-C3 thermometers send `hello` and queued telemetry to their primary Node on port `45454`, keep state in NVS, and expose `/health` on port `80` and direct traffic on port `54545`.
+- Each Node stores data locally in SQLite by default or PostgreSQL when `DATABASE_URL` is set.
+- The web interface reads device state and telemetry from the Node database and checks device `/health` directly on refresh.
+- There are no accounts, passwords, or traffic encryption in MVP; those were replaced by future synchronization groups and queued group-key encryption.
 
-Stage 1 implements the centralized mode only. Remote control through heartbeat responses, scenarios, device sharing, IPv6, UDP, and decentralized operation are planned in the roadmap.
+MVP completion path: an outdoor thermometer (`thermometer_outdoor`, DS18B20 + ESP32-C3) sends temperature to a Node, the Node stores it in SQLite, and the weather widget displays that temperature from the database.
 
 Technology:
 
-- Backend: Rust (Axum)
-- Frontend: SvelteKit
-- Database: PostgreSQL 19
+- Application: Tauri with a Rust (Axum) backend and SvelteKit frontend
+- Storage: SQLite by default, PostgreSQL optional through `DATABASE_URL`
+- Firmware: ESP-IDF on ESP32-C3, Mbed TLS planned for encryption
 
-Documentation starts at [docs/README.md](docs/README.md). It contains the documentation map, architecture, database, API, configuration, and roadmap.
+Documentation starts at [docs/README.md](docs/README.md). It contains the documentation map, architecture, database, protocols, device kinds, configuration, and roadmap.

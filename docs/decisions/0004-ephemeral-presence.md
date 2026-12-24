@@ -1,6 +1,6 @@
 # ADR 0004: Ephemeral presence
 
-- Status: Accepted (provisional)
+- Status: Superseded by ADR 0009 and the state/status model
 - Date: 2026-12-22
 
 ## Context

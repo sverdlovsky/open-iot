@@ -1,6 +1,6 @@
 # ADR 0006: PostgreSQL functions for API operations
 
-- Status: Accepted
+- Status: Superseded by ADR 0009
 - Date: 2026-12-23
 
 ## Context

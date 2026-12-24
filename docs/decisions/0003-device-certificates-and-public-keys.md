@@ -1,6 +1,6 @@
 # ADR 0003: Device certificates and public keys
 
-- Status: Accepted (provisional)
+- Status: Superseded by ADR 0008
 - Date: 2026-12-22
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0002: Shared device API token
 
-- Status: Accepted (provisional)
+- Status: Superseded by ADR 0008
 - Date: 2026-12-22
 
 ## Context
