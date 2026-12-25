@@ -5,7 +5,7 @@
 | Column | Type | Constraints | Meaning |
 | --- | --- | --- | --- |
 | `id` | `TEXT` | primary key | Node identifier used to reference the Node from devices and future sync data. |
-| `ip` | `TEXT` | nullable | Known Node address, for example the address discovered on the network. |
+| `ip` | `INET` / `TEXT` | not null | Known Node address; the local Node uses loopback when no network address is known. |
 | `cat` | timestamp | not null, default current time | First time the Node was added to this database. |
 
 ## Current use

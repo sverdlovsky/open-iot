@@ -11,9 +11,8 @@ The device-to-Node protocol on port `45454` had agreed message fields but no con
 
 - Devices use plain HTTP/1.1 over TCP on port `45454` with JSON bodies: `POST /hello` and `POST /telemetry`.
 - HTTP `200` means success. The telemetry response body is ignored in MVP; any other status or transport failure leaves the queue intact.
-- The `hello` response uses `time` for the Node Unix timestamp and `telemetry_id_offset` for the telemetry id offset. Both may be JSON numbers; the offset is also accepted as a decimal string.
-- The telemetry request body is `{"device_id": <int>, "packets": [<packet>, ...]}` where each packet keeps the agreed `id`, `payload`, and `cat` shape.
-- Measurement ids are decimal strings equal to `telemetry_id_offset + local_counter`. The local counter resets to `0` after each successful `hello`. The Node must return an offset greater than all previously used measurement ids for that device.
+- The `hello` response uses `time` for the Node Unix timestamp. Telemetry packets are identified by `cat` in Unix microseconds; there is no telemetry id offset.
+- The telemetry request body is `{"device_id": <int>, "packets": [<packet>, ...]}` where each packet has `payload` and `cat`.
 - ESP-IDF firmware settings are Kconfig options configured with `idf.py menuconfig`: `PRIMARY_NODE`, `DEVICE_ID`, `DEVICE_NAME`, `DEVICE_KIND`, `DEVICE_ROOM`, `WIFI_SSID`, `WIFI_PASSWORD`, `TELEMETRY_INTERVAL_SECONDS`, `TELEMETRY_QUEUE_MAX_ITEMS`, `USE_UDP`, and `DS18B20_GPIO`.
 - For `thermometer_outdoor`, port `54545` is opened as a listener only; no direct requests are defined in MVP and accepted connections are closed until the device API contract exists.
 

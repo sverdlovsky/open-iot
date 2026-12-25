@@ -2,7 +2,7 @@
 
 open-iot is decentralized around **Nodes**. A Node is one instance of the unified Tauri application: it always runs the backend, and either shows the SPA in a desktop window or runs headless with `--server` and serves the SPA over HTTP on port `4545`. There is no separate central server or separate client application.
 
-Devices are ESP32-C3 nodes that talk to their primary Node on port `45454`, store their own state in NVS, and expose health and control endpoints on ports `80` and `54545`. The web interface reads device metadata, state, and telemetry from the Node database, while reachability is checked by calling each device's `/health` endpoint directly.
+Devices are ESP32-C3 nodes that talk to their primary Node on port `45454`, store their own configuration in NVS, and expose health and control endpoints on ports `80` and `54545`. The web interface reads device metadata and telemetry from the Node database, while reachability is checked by calling each device's `/health` endpoint directly.
 
 ```mermaid
 flowchart LR
@@ -18,9 +18,9 @@ flowchart LR
     Web -->|HTTP /api on :4545| Proxy
     Proxy -->|forwards :4545| Node
     Node -->|serves frontend on :4545| Web
-    Node <-->|device state and telemetry| DB
+    Node <-->|device metadata and telemetry| DB
     Device -->|hello and telemetry :45454| Node
-    Node -->|state updates :54545| Device
+    Node -.->|future device requests :54545| Device
     Web -->|health check :80| Device
     Node -.->|sync and discovery :45454| Other
     Web -.->|broadcast discovery :54545| Device
@@ -29,9 +29,9 @@ flowchart LR
 ## Components
 
 - **Node** is the Tauri application. Its backend is always active. In normal mode it displays the SPA in the Tauri window. In server mode (`--server`) it hides the UI and serves the SPA on `4545` at `/`, exposes Node API under `/api/`, and returns `200` on `/health`.
-- **Web client SPA** is the same frontend in both modes. It reads devices, state, and telemetry from the Node database and calls device `/health` directly on port `80` to determine reachability.
+- **Web client SPA** is the same frontend in both modes. It reads devices and telemetry from the Node database and calls device `/health` directly on port `80` to determine reachability.
 - **Database** is SQLite by default and PostgreSQL when `DATABASE_URL` is set. Each Node stores its own local data.
-- **Device** is an ESP32-C3 device running ESP-IDF firmware. It sends `hello` on boot, periodically samples measurements into an in-memory telemetry queue, and sends the queue to its primary Node. State parameters live in NVS.
+- **Device** is an ESP32-C3 device running ESP-IDF firmware. It sends `hello` on boot, periodically samples measurements into an in-memory telemetry queue, and sends the queue to its primary Node. Configuration parameters live in NVS.
 - **Optional reverse proxy** can terminate HTTPS for the Node HTTP port `4545` if the deployment needs it. The Node itself serves plain HTTP in MVP.
 
 ## Important boundaries

@@ -15,10 +15,9 @@ CREATE TABLE Devices (
 );
 
 CREATE TABLE Telemetry (
-    cat BIGINT NOT NULL,
+    cat BIGINT PRIMARY KEY,
     device INT NOT NULL REFERENCES Devices(id) ON DELETE CASCADE,
-    payload JSONB NOT NULL,
-    PRIMARY KEY (id, device)
+    payload JSONB NOT NULL
 );
 
 CREATE INDEX telemetry_device_cat_idx ON Telemetry (device, cat DESC);
@@ -31,113 +30,96 @@ CREATE TABLE Scenarios (
 );
 
 CREATE OR REPLACE FUNCTION device_hello(
+    p_node TEXT,
     p_id INT,
     p_ip INET,
-    p_pub_key TEXT,
-    p_owner_email TEXT,
     p_name TEXT,
     p_kind TEXT,
     p_room TEXT
 ) RETURNS VOID
 LANGUAGE plpgsql
 AS $$
-DECLARE
-    v_user_id INT;
-    v_local_part TEXT;
-    v_user_name TEXT;
 BEGIN
-    INSERT INTO Devices (id, ip, pub_key, name, kind, room)
-    VALUES (p_id, p_ip, p_pub_key, p_name, p_kind, p_room)
+    INSERT INTO Devices (id, node, ip, name, kind, room)
+    VALUES (p_id, p_node, p_ip, p_name, p_kind, p_room)
     ON CONFLICT (id) DO UPDATE SET
         ip = EXCLUDED.ip,
-        pub_key = EXCLUDED.pub_key,
         name = EXCLUDED.name,
         kind = EXCLUDED.kind,
         room = EXCLUDED.room;
-
-    SELECT id INTO v_user_id
-    FROM Users
-    WHERE lower(email) = lower(p_owner_email);
-
-    IF v_user_id IS NULL THEN
-        v_local_part := split_part(p_owner_email, '@', 1);
-        v_user_name := upper(left(v_local_part, 1)) || substr(v_local_part, 2);
-
-        INSERT INTO Users (email, name, role)
-        VALUES (p_owner_email, v_user_name, 'owner')
-        ON CONFLICT ((lower(email))) DO NOTHING
-        RETURNING id INTO v_user_id;
-
-        -- Another transaction may have inserted the user concurrently.
-        IF v_user_id IS NULL THEN
-            SELECT id INTO v_user_id
-            FROM Users
-            WHERE lower(email) = lower(p_owner_email);
-        END IF;
-    END IF;
-
-    INSERT INTO Device_User_Links (device, user, role)
-    VALUES (p_id, v_user_id, 'owner')
-    ON CONFLICT (device, user) DO NOTHING;
 END;
 $$;
 
 CREATE OR REPLACE FUNCTION device_telemetry(
     p_device INT,
-    p_payload JSONB
+    p_packets JSONB
 ) RETURNS VOID
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    IF p_payload IS NULL THEN
-        IF NOT EXISTS (SELECT 1 FROM Devices WHERE id = p_device) THEN
-            RAISE EXCEPTION 'Device % is not registered', p_device
-                USING ERRCODE = '23503';
-        END IF;
-    ELSE
-        INSERT INTO Telemetry (device, payload)
-        VALUES (p_device, p_payload);
+    IF NOT EXISTS (SELECT 1 FROM Devices WHERE id = p_device) THEN
+        RAISE EXCEPTION 'Device % is not registered', p_device
+            USING ERRCODE = '23503';
     END IF;
+
+    INSERT INTO Telemetry (cat, device, payload)
+    SELECT
+        (packet ->> 'cat')::BIGINT,
+        p_device,
+        packet -> 'payload'
+    FROM jsonb_array_elements(COALESCE(p_packets, '[]'::jsonb)) AS packet
+    WHERE packet ? 'cat' AND packet ? 'payload'
+    ON CONFLICT (cat) DO NOTHING;
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION get_devices(
-    p_email TEXT,
-    p_presence JSONB,
-    p_offline_timeout_ms BIGINT
-) RETURNS JSONB
+CREATE OR REPLACE FUNCTION get_devices()
+RETURNS JSONB
 LANGUAGE sql
 AS $$
     SELECT jsonb_build_object(
         'devices',
         COALESCE(
-            jsonb_agg(
-                jsonb_build_object(
-                    'id', d.id,
-                    'ip', host(d.ip),
-                    'pub_key', d.pub_key,
-                    'name', d.name,
-                    'kind', d.kind,
-                    'room', d.room,
-                    'last_seen',
-                    CASE
-                        WHEN p_presence ? (d.id::text) THEN
-                            to_char(
-                                to_timestamp(
-                                    (p_presence ->> (d.id::text))::DOUBLE PRECISION / 1000.0
-                                ) AT TIME ZONE 'UTC',
-                                'YYYY-MM-DD"T"HH24:MI:SS"Z"'
-                            )
-                        ELSE NULL
-                    END
+            (
+                SELECT jsonb_agg(
+                    jsonb_build_object(
+                        'id', d.id,
+                        'ip', host(d.ip),
+                        'name', d.name,
+                        'kind', d.kind,
+                        'room', d.room,
+                        'last_seen',
+                        (
+                            SELECT max(t.cat)
+                            FROM Telemetry t
+                            WHERE t.device = d.id
+                        )
+                    )
+                    ORDER BY d.id
                 )
+                FROM Devices d
             ),
             '[]'::JSONB
+        ),
+        'indoor_temperature',
+        (
+            SELECT (t.payload ->> 't')::DOUBLE PRECISION
+            FROM Telemetry t
+            JOIN Devices d ON d.id = t.device
+            WHERE d.kind = 'thermometer_indoor'
+              AND t.payload ? 't'
+            ORDER BY t.cat DESC
+            LIMIT 1
+        ),
+        'outdoor_temperature',
+        (
+            SELECT (t.payload ->> 't')::DOUBLE PRECISION
+            FROM Telemetry t
+            JOIN Devices d ON d.id = t.device
+            WHERE d.kind = 'thermometer_outdoor'
+              AND t.payload ? 't'
+            ORDER BY t.cat DESC
+            LIMIT 1
         )
-    )
-    FROM Devices d
-    JOIN Device_User_Links l ON l.device = d.id
-    JOIN Users u ON u.id = l.user
-    WHERE lower(u.email) = lower(p_email);
+    );
 $$;
-

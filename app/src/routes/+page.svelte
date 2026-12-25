@@ -8,12 +8,9 @@
     import type { Scenario } from "$lib/stores";
     import { scenarios } from "$lib/stores";
     import { notify } from "$lib/stores";
+    import { fetchDevices } from "$lib/api";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
-
-    let domain: string = window.location.hostname;
-    let title: string = window.location.hostname.split(".")[0];
-    title = title.charAt(0).toUpperCase() + title.slice(1);
 
     let room = $derived(page.url.searchParams.get("room") ?? "All");
     let device = $derived(page.url.searchParams.get("device"));
@@ -101,8 +98,10 @@
     ]);
 
     let energySaving = $state(true);
-    let apiConnected = false;
-    let refreshing = false;
+    let apiConnected = $state(false);
+    let refreshing = $state(false);
+    let indoorTemperature = $state<number | null>(null);
+    let outdoorTemperature = $state<number | null>(null);
 
     let activeCount = $derived(
         $devices.filter((device) => device.state === "on").length,
@@ -145,36 +144,35 @@
         goto(url, { replaceState: false });
     }
 
+    function formatTemperature(value: number | null): string {
+        if (value === null || Number.isNaN(value)) {
+            return "--";
+        }
+        const sign = value > 0 ? "+" : "";
+        return `${sign}${value.toFixed(1)}\u00b0`;
+    }
+
+    async function loadNodeData(): Promise<void> {
+        refreshing = true;
+        try {
+            const data = await fetchDevices();
+            indoorTemperature = data.indoor_temperature;
+            outdoorTemperature = data.outdoor_temperature;
+            apiConnected = true;
+        } catch (err) {
+            console.error("Failed to load Node data", err);
+            apiConnected = false;
+        } finally {
+            refreshing = false;
+        }
+    }
+
     $effect(() => {
-        const url = new URL(`https://api.${domain}/devices`);
-
-        const debounceTimeout = setTimeout(async () => {
-            try {
-                const res = await fetch(url, {
-                    method: "GET",
-                    credentials: "include",
-                });
-
-                if (!res.ok) {
-                    console.error("Request error");
-                    devices.set([]);
-                    return;
-                }
-
-                const data = (await res.json()) as {
-                    account: Account;
-                    devices: Device[];
-                };
-
-                account.set(data.account);
-                devices.set(data.devices);
-            } catch (err) {
-                console.error("Network error", err);
-                devices.set([]);
-            }
-        }, 300);
-
-        return () => clearTimeout(debounceTimeout);
+        void loadNodeData();
+        const timer = window.setInterval(() => {
+            void loadNodeData();
+        }, 60_000);
+        return () => window.clearInterval(timer);
     });
 </script>
 
@@ -253,9 +251,9 @@
         <aside class="scenes-section">
             <div class="weather-card">
                 <span class="weather-icon"><Icon name="sun" size={24} /></span>
-                <span><strong>+18°</strong><small>Outside · Clear</small></span>
+                <span><strong>{formatTemperature(indoorTemperature)}</strong><small>Inside</small></span>
                 <i></i>
-                <span><strong>+22°</strong><small>Inside · 45%</small></span>
+                <span><strong>{formatTemperature(outdoorTemperature)}</strong><small>Outside</small></span>
             </div>
 
             <div class="section-heading scene-heading">
@@ -289,7 +287,7 @@
                 <h2>Home status</h2>
                 <span>Today's report</span>
             </div>
-            <button onclick={() => notify("Fix it")} disabled={refreshing}>
+            <button onclick={() => void loadNodeData()} disabled={refreshing}>
                 <Icon name="refresh" size={16} />
                 {refreshing ? "Refreshing..." : "Refresh"}
             </button>

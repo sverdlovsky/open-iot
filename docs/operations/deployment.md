@@ -30,7 +30,7 @@ The `api/` and `web/` directories remain separate until they are merged into the
 - Default: local SQLite file managed by the Node. No external database service is required.
 - `DATABASE_URL` set: PostgreSQL is used instead. The reference PostgreSQL schema is `.config/postgres/init.sql`; SQLite mirrors the logical tables and constraints.
 - There is no Redis or presence service dependency. Latest telemetry time is read from the telemetry table.
-- Back up the SQLite file or the PostgreSQL database to preserve Nodes, devices, state mirrors, and telemetry. Telemetry is not partitioned and has no automatic retention.
+- Back up the SQLite file or the PostgreSQL database to preserve Nodes, devices, metadata, and telemetry. Telemetry is not partitioned and has no automatic retention.
 - No migration framework is selected yet; schema changes must update the initialization code and `.config/postgres/init.sql` when applicable.
 
 ## Device provisioning

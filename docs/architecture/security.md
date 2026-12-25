@@ -52,7 +52,7 @@ Security properties and limits of this queued design:
 
 - In MVP a device or Node can send arbitrary telemetry payloads without authentication. Payloads are stored without kind validation.
 - Duplicate telemetry is limited by the `(device, id, part)` primary key, but a malicious participant with the group key in the future could still submit arbitrary ids.
-- The database state mirror is not authoritative. Actual device state lives in NVS and can differ from the database until `hello` or a successful update.
+- Device metadata in the database is updated by `hello` and is not a live control-state channel.
 - Firmware update through a Node with automatic parameter transfer is a future idea and must be designed with authentication before being exposed beyond a trusted local network.
 - Remote control of NATed devices through telemetry responses is planned; it needs authentication/encryption before deployment outside a trusted network.
 

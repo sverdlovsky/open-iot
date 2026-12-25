@@ -7,7 +7,7 @@ Devices expose direct interfaces for web clients and Nodes:
 | `80` | `GET /health` | Plain liveness check returning `200`. |
 | `54545` | Direct API | State updates and direct interaction from clients/Nodes; future broadcast discovery. |
 
-The device owns its actual state in NVS. The Node database stores a mirror for the web interface. The web client reads state and telemetry from the Node API; the `/health` endpoint is the only device response used directly by the web client for status checks.
+The device owns its configuration in NVS. The Node database stores device metadata and telemetry. The web client reads metadata and telemetry from the Node API; the `/health` endpoint is the only device response used directly by the web client for status checks.
 
 ## Health endpoint
 
@@ -22,9 +22,8 @@ GET http://{device.ip}/health
 
 ## Direct device port `54545`
 
-- Receives requests from web clients/Nodes for device interaction, including state changes and future operations.
-- State changes initiated in the UI go through the Node API first: the Node updates the database state mirror and attempts to send the new parameters to the device on this port when reachable.
-- The physical device applies accepted changes and persists state parameters in NVS. The database mirror remains independent of the actual device state until a successful device update or `hello`.
+- Receives requests from web clients/Nodes for device interaction and future operations.
+- Exact request and state-update flows are not implemented yet; there is no separate database state mirror column.
 - Exact request/response shapes and paths are not fixed yet; they will be defined separately per kind where needed.
 - Port `54545` is plaintext in MVP. Group-key encryption is queued as the next feature and will cover all requests on this port, including synchronization and parameter updates.
 - In the future, synchronized clients may broadcast on `54545` to find active devices. Any participant may send a broadcast; devices decide individually whether to answer.
@@ -33,7 +32,7 @@ GET http://{device.ip}/health
 
 - If `/health` fails on port `80` but the device's latest telemetry timestamp is within `DEVICE_OFFLINE_TIMEOUT_SECONDS`, the frontend shows blue: the client cannot reach the device directly, likely because of NAT.
 - If `/health` fails and latest telemetry is older than timeout or absent, the frontend shows red.
-- If `/health` succeeds, the state mirror determines gray (off) / green (on) according to kind.
+- If `/health` succeeds, device state determines gray (off) / green (on) according to kind.
 - Management through telemetry responses remains planned for NATed devices; see [roadmap.md](../architecture/roadmap.md).
 
 ## Security

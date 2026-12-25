@@ -23,7 +23,7 @@ Keep each ADR short. State the context, the decision, the consequences, and the 
 | `0007-unified-tauri-node.md` | One Tauri Node combines desktop client and server modes | Accepted |
 | `0008-mvp-plain-http-no-auth.md` | MVP has no accounts, passwords, or traffic encryption | Accepted (provisional) |
 | `0009-sqlite-default-postgres-optional.md` | SQLite by default, PostgreSQL through `DATABASE_URL`, portable schema, Nodes table | Accepted |
-| `0010-device-clock-ids-payload-flattening.md` | Device timestamps and ids, payload flattening, RAM queue | Accepted |
+| `0010-device-clock-ids-payload-flattening.md` | Device timestamps, payload records, RAM queue | Accepted |
 | `0011-primary-node-nvs.md` | Compiled primary Node fallback and NVS override, separate NVS-clear firmware | Accepted |
 | `0012-device-http-transport-and-kconfig.md` | Device hello and telemetry use HTTP/1.1 JSON on 45454; firmware settings use Kconfig | Accepted |
 

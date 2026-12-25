@@ -1,24 +1,23 @@
-# ADR 0010: Device timestamps, measurement ids, and payload flattening
+# ADR 0010: Device timestamps and payload records
 
 - Status: Accepted
 - Date: 2026-12-24
 
 ## Context
 
-Devices can be offline from their Node and queue telemetry in RAM. The Node cannot use arrival time as the measurement time, and retries or re-flashing can duplicate measurements. One device packet can carry a dictionary or nested lists of dictionaries, and every first dictionary must become a separate telemetry record.
+Devices can be offline from their Node and queue telemetry in RAM. The Node cannot use arrival time as the measurement time, and retries or re-flashing can duplicate measurements. Earlier designs used packet ids, offsets, and payload flattening, which added complexity to the device and database.
 
 ## Decision
 
-- The device sends packets shaped as `{"id": string, "payload": list | dict, "cat": unix_seconds}`.
-- `cat` is set by the device in Unix seconds; the device clock synchronizes on every `hello`.
-- The Node provides a telemetry id offset in the hello response; the device uses it to generate packet ids that stay unique across reboot and re-flashing.
-- The Node recursively traverses list values until each first dictionary is found and stores each dictionary as one telemetry record without descending into it. An empty dictionary is a valid record. Primitives and non-dictionary leaves are not records.
-- Telemetry stores no `received_at`; duplicates are prevented by the device id and packet id. Each flattened record carries a zero-based `part` index, so the primary key is `(device, id, part)`.
-- The device queue is an in-memory list bounded by `TELEMETRY_QUEUE_MAX_ITEMS`. Each measurement appends one packet; if full the oldest item is removed. The whole queue is sent and cleared on `200`; otherwise it is retried after the next measurement. Device state and primary Node live in NVS, not the queue.
+- The device sends packets shaped as `{"payload": dict, "cat": unix_microseconds}`.
+- `cat` is set by the device in Unix microseconds; the device clock synchronizes on every `hello`.
+- There is no telemetry id offset, packet id, or payload flattening. Each payload dictionary is stored as one telemetry row keyed by `cat`.
+- Telemetry stores no `received_at`; duplicate timestamps are ignored by the `cat` primary key.
+- The device queue is an in-memory list bounded by `TELEMETRY_QUEUE_MAX_ITEMS`. Each measurement appends one packet; if full the oldest item is removed. The whole queue is sent and cleared on `200`; otherwise it is retried after the next measurement.
 
 ## Consequences
 
 - Measurement data reflects the device clock at sampling time.
-- Retries are idempotent by packet id and part.
+- Retries are idempotent by the device timestamp.
 - A reboot loses queued telemetry and time since the last hello may drift until the next hello.
-- Duplicate prevention between Nodes works on the telemetry primary key.
+- Packet identification relies on sufficiently unique device timestamps.

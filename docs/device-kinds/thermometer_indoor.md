@@ -15,20 +15,20 @@ On each measurement timer tick the device reads SHT40 and creates one packet:
 
 ```json
 {
-  "id": "4",
-  "payload": {"temperature": 22.4, "humidity": 45},
-  "cat": 1766481600
+  "payload": {"t": 22.4, "humidity": 45},
+  "cat": 1766481600000000
 }
 ```
 
-- Temperature and humidity are sent in the same telemetry packet dictionary.
-- Exact key names, units, precision, and optional fields are finalized with implementation and recorded here.
+- Temperature is sent under key `t`; humidity uses key `humidity`.
+- The Node reads the indoor widget value from the latest `payload.t` for `kind = 'thermometer_indoor'`.
 - The Node stores the dictionary without kind-specific validation.
 - Offline readings stay in the RAM queue and retry with the shared device-to-Node protocol.
+- `cat` is a Unix timestamp in microseconds.
 
 ## State
 
-No required controllable parameters are defined yet. The state dictionary may be empty (`{}`) and is persisted in NVS. Future parameters must be documented here and in firmware.
+No required controllable parameters are defined yet. Metadata is stored in the database and updated by `hello`. Future configuration parameters must be documented here and in firmware.
 
 ## Health and direct API
 
@@ -40,4 +40,4 @@ No required controllable parameters are defined yet. The state dictionary may be
 
 - `DEVICE_KIND=thermometer_indoor`.
 - `PRIMARY_NODE` is compiled as the fallback and stored in NVS on first boot when NVS is empty.
-- State and primary Node settings live in NVS. Resetting NVS requires the separate NVS-clear firmware flow.
+- Configuration and primary Node settings live in NVS. Resetting NVS requires the separate NVS-clear firmware flow.

@@ -6,7 +6,7 @@ The message shapes and transport paths below are agreed for MVP. Future fields s
 
 ## Hello
 
-`hello` is the first request a device sends to its primary Node after power-on. It combines device registration and parameter synchronization.
+`hello` is the first request a device sends to its primary Node after power-on. It combines device registration and time synchronization.
 
 ```http
 POST http://{primary_node}:45454/hello HTTP/1.1
@@ -17,8 +17,7 @@ Content-Type: application/json
   "ip": "192.168.1.50",
   "name": "Outdoor thermometer",
   "kind": "thermometer_outdoor",
-  "room": "garden",
-  "state": {}
+  "room": "garden"
 }
 ```
 
@@ -31,16 +30,16 @@ Content-Type: application/json
 | `name` | string | Device display name. |
 | `kind` | string | Kind such as `thermometer_indoor` or `thermometer_outdoor`. |
 | `room` | string or null | Room grouping label. |
-| state | object | Device state parameters needed to update the database mirror. |
+
+Unknown fields in the request are ignored.
 
 The device sends `hello` to the Node stored in NVS. On first boot, if NVS has no primary Node value, firmware copies the compiled `PRIMARY_NODE` fallback into NVS; after that, the NVS value wins.
 
 ### Node behavior
 
 1. Upsert the device by `id`; on a new id create the device under this Node.
-2. Store reported `ip`, `name`, `kind`, `room`, and update the `Devices.state` mirror.
-3. Update the Node's device list; future synchronized Nodes will receive this list.
-4. Return Node parameters.
+2. Store reported `ip`, `name`, `kind`, and `room`.
+3. Return Node parameters.
 
 ### Response fields
 
@@ -48,8 +47,7 @@ A successful `hello` returns HTTP `200` with a JSON body:
 
 ```json
 {
-  "time": 1766481600,
-  "telemetry_id_offset": 100
+  "time": 1766481600
 }
 ```
 
@@ -57,11 +55,10 @@ A successful `hello` returns HTTP `200` with a JSON body:
 | --- | --- | --- |
 | `time` | Unix timestamp seconds | Synchronizes the device clock on every hello. Also accepted as a decimal string. |
 | encryption key | bytes/string | Future: current group key when encryption is implemented; omitted in MVP. |
-| `telemetry_id_offset` | integer or decimal string | Offset the device uses to generate measurement ids without collisions after reboot or re-flashing. |
 | node list | array | Future: known Nodes so the device can switch if its primary Node is unavailable. |
 | pending parameters | object | Future: state/control parameters to apply. |
 
-Unknown fields must be ignored in MVP. A device retries `hello` until it receives `200` with valid `time` and `telemetry_id_offset`. The Node must choose an offset greater than every previously used measurement id for that device so that resetting the device-local counter after a reboot or re-flashing does not collide with old ids.
+Unknown fields must be ignored in MVP. A device retries `hello` until it receives `200` with valid `time`.
 
 ## Telemetry
 
@@ -75,9 +72,8 @@ Content-Type: application/json
   "device_id": 12,
   "packets": [
     {
-      "id": "100",
-      "payload": {"temperature": 22.4},
-      "cat": 1766481600
+      "payload": {"t": 22.4},
+      "cat": 1766481600000000
     }
   ]
 }
@@ -89,24 +85,10 @@ Content-Type: application/json
 | --- | --- | --- |
 | `device_id` | integer | Factory-assigned device id from `DEVICE_ID`. |
 | `packets` | array | Whole in-memory queue in oldest-to-newest order. |
+| `packet.payload` | object | Measurement dictionary stored as one telemetry row. |
+| `packet.cat` | integer | Device timestamp in Unix microseconds, synchronized by hello. |
 
-### Packet shape
-
-```json
-{
-  "id": "12",
-  "payload": {"temperature": 22.4},
-  "cat": 1766481600
-}
-```
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `id` | string | Device-generated measurement id using the Node-provided offset. |
-| `payload` | object or array | One dictionary or nested lists containing dictionaries. |
-| `cat` | integer | Device timestamp in Unix seconds, synchronized by hello. |
-
-Measurement ids are decimal strings formed as `telemetry_id_offset + local_counter`. The local counter starts at `0` after each successful `hello` and increments once per measurement. Only HTTP `200` from the Node clears the queue; any other status or transport failure leaves it intact.
+Packets are identified by `cat`; there is no packet id or offset.
 
 ### Queue behavior
 
@@ -117,17 +99,7 @@ Measurement ids are decimal strings formed as `telemetry_id_offset + local_count
 - Any failure leaves the queue intact; the device retries the entire queue after the next measurement.
 - The device keeps sampling on schedule even while the Node is unreachable.
 - The queue is not persisted in NVS; a reboot loses queued packets. State and the primary Node value remain in NVS.
-- There is no received timestamp. Duplicates are prevented by the device and packet id. One packet can flatten into several rows; see [telemetry.md](../database/telemetry.md).
-
-### Payload flattening
-
-The Node inspects `payload`:
-
-- if it is a dictionary, store it as one record as is, even if empty;
-- if it is a list, recursively walk nested lists until the first dictionary is found, store that dictionary without descending into it, and continue with the rest of the list;
-- primitives and other non-dictionary leaves produce no records.
-
-Example: `[{}, {}, {}]` produces three records. `[[{"a": {}, "b": []}, {}], [{}, {}]]` produces four records: `{"a": {}, "b": []}`, `{}`, `{}`, `{}`.
+- There is no received timestamp. Duplicate timestamps are ignored by the `cat` primary key.
 
 ### Response and future control
 

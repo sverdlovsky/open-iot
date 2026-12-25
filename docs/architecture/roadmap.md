@@ -21,7 +21,7 @@ Accounts are postponed indefinitely; synchronization groups replace them.
 
 - Synchronized Nodes form a group and all Nodes in the group get access to all devices of the other Nodes. There are no per-user roles in this model.
 - Nodes share their device lists with each other. Node list and Node information live in the `Nodes` table.
-- Data duplication between applications is planned; telemetry primary key `(device, id, part)` prevents duplicates, and conflicts are not expected.
+- Data duplication between applications is planned; the telemetry primary key `cat` prevents duplicates, and conflicts are not expected.
 - Nodes can be added/removed from the group; these events rotate the encryption key as described above.
 - A Node knows its own devices and shares them with the group. Devices learn the list of Nodes from the `hello` response in the future so they can switch to another Node if their primary Node is unavailable.
 - Devices can be reassigned to another Node remotely (for example from a permanent Node to a temporary one). The NVS primary Node value takes precedence over the compiled fallback for this purpose.
@@ -66,7 +66,7 @@ Scenarios are not part of MVP; the `Scenarios` table and visual list are placeho
 - Charts are planned per device.
 - Telemetry is not partitioned and has no retention policy yet.
 - Telemetry stores arbitrary dictionary payloads with device timestamps.
-- Flattening of nested lists is defined now; nested dictionary contents are stored as is.
+- Telemetry payload dictionaries are stored as one row keyed by `cat`; there is no payload flattening.
 
 ## Frontend and experience
 

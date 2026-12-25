@@ -10,23 +10,18 @@ A Node runs its backend in both desktop and server modes. In server mode (`--ser
 | `/api/...` | Node API used by the SPA and any other local clients. |
 | `GET /health` | Return `200` when the Node is running. Used to check if a Node is alive. |
 
-The exact `/api/...` subpaths are not fixed yet. They will cover the operations needed by the frontend:
-
-- listing devices known to this Node with their metadata and current database state mirror;
-- reading stored telemetry for a device and the latest telemetry timestamp;
-- updating device state through the UI (the Node updates its database representation and attempts device delivery);
-- future settings and synchronization operations.
+The exact `/api/...` subpaths are not fixed as a full catalog yet. The current implementation exposes `GET /api/devices`, which returns known devices with metadata and `last_seen` (latest `Telemetry.cat`), plus `indoor_temperature` and `outdoor_temperature` values from the latest telemetry where `payload.t` exists. Future routes will cover reading stored telemetry history, settings, and synchronization operations.
 
 ## Request flow
 
-1. The SPA calls the Node API on the same Node to load devices and stored data. All device state displayed by the web client comes from the database through `/api/...`.
+1. The SPA calls the Node API on the same Node to load devices and latest temperatures. Device metadata and telemetry displayed by the web client come from the database through `/api/...`.
 2. For each device the SPA calls the device `/health` endpoint on port `80` directly. This direct check is the only device-originated liveness data the web client gets outside the database.
 3. The SPA uses a refresh timer with default `REFRESH_INTERVAL_SECONDS=60`. The timer runs in the web page, so no background Node polling occurs when no page is open.
-4. A state change initiated by a UI element goes through the Node API. The Node updates its state mirror in the database and attempts to deliver the change to the device on port `54545` when reachable. The physical device state remains authoritative and can be reconciled on `hello`.
+4. Device metadata changes are applied when the device sends `hello`. There is no state mirror column in the database and no full state-update endpoint in the current implementation.
 
 ## Desktop mode
 
-In normal desktop mode the Tauri application shows the same SPA in its window and the backend is still active. How the desktop webview reaches the Node API (internal Tauri transport or local HTTP) will be finalized when `api/` and `web/` are merged into the Tauri application. The HTTP surface on `4545` is the canonical server-mode interface.
+In normal desktop mode the Tauri application shows the same SPA in its window and the backend is always active. The backend starts a local HTTP API on `127.0.0.1:4545`, and the desktop webview calls `/api/devices` there. Server mode (`--server`) that serves the SPA on the public port is planned but not implemented yet.
 
 ## Authentication and transport
 

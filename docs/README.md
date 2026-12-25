@@ -12,12 +12,11 @@ open-iot/
 │   ├── docker/                 # container configuration
 │   ├── k8s/                    # Kubernetes configuration
 │   ├── nginx/                  # reverse proxy configuration
-│   └── postgres/init.sql       # reference PostgreSQL schema
+│   ├── postgres/init.sql       # PostgreSQL schema and functions
+│   └── sqlite/init.sql         # SQLite schema
 ├── .github/workflows/          # CI workflows
-├── api/                        # Rust backend, to be merged into Tauri
-├── firmware/                   # device firmware, one directory per kind
-├── web/                        # SvelteKit single-page frontend
-│   ├── src/
+├── app/                        # unified Tauri Node application
+│   ├── src/                    # SvelteKit frontend source
 │   │   ├── app.css
 │   │   ├── app.d.ts
 │   │   ├── app.html
@@ -25,6 +24,7 @@ open-iot/
 │   │   │   ├── Header.svelte
 │   │   │   ├── Icon.svelte
 │   │   │   ├── Toast.svelte
+│   │   │   ├── api.ts
 │   │   │   ├── index.ts
 │   │   │   ├── stores.ts
 │   │   │   └── modals/
@@ -33,13 +33,13 @@ open-iot/
 │   │   └── routes/
 │   │       ├── +layout.svelte
 │   │       └── +page.svelte
+│   ├── src-tauri/              # Rust backend and Tauri configuration
 │   ├── static/
-│   ├── Dockerfile
-│   ├── nginx.conf
 │   ├── package.json
 │   ├── svelte.config.js
 │   ├── tsconfig.json
-│   └── vite.config.ts
+│   └── vite.config.js
+├── firmware/                   # device firmware, one directory per kind
 ├── docs/                       # this documentation
 ├── AGENTS.md
 ├── LICENSE
@@ -48,9 +48,9 @@ open-iot/
 
 Notes about the current tree:
 
-- The frontend has a visual-only implementation. Element layout and styling are usable as a UI reference, but scripts, requests, logic, and the types in `web/src/lib/stores.ts` are not final contracts. Do not document or preserve them as behavior unless the task explicitly implements them.
-- `api/` and `web/` are expected to be merged into a Tauri application. Project structure is not changed until that merge.
-- `.config/postgres/init.sql` is the reference PostgreSQL schema; SQLite is the default local database and uses equivalent tables.
+- Device cards in the frontend still use a visual demo array. The weather widget reads indoor and outdoor temperatures from the Node database through the local API.
+- `app/` is the unified Tauri application; the Rust backend and SvelteKit frontend live in one project.
+- `.config/postgres/init.sql` and `.config/sqlite/init.sql` define engine-specific schemas; each engine uses its own queries in the storage layer.
 
 ## Documentation map
 
@@ -83,8 +83,8 @@ docs/
 ├── database/
 │   ├── README.md                     # SQLite/Postgres conventions, ER diagram [agreed]
 │   ├── nodes.md                      # known Nodes and local Node identity [agreed]
-│   ├── devices.md                    # device identity, primary Node, state mirror [agreed]
-│   ├── telemetry.md                  # payload flattening, timestamps, PK [agreed]
+│   ├── devices.md                    # device identity, primary Node, metadata [agreed]
+│   ├── telemetry.md                  # payload records, timestamps, PK [agreed]
 │   └── scenarios.md                  # inactive scenarios table [placeholder]
 ├── api/
 │   ├── README.md                     # surfaces, ports, conventions [agreed]
@@ -110,11 +110,11 @@ docs/
 - **Device**: an ESP32-C3 IoT device such as `thermometer_indoor` or `thermometer_outdoor`.
 - **Primary Node**: the Node a device contacts for `hello` and telemetry. Stored in device NVS with a compiled fallback.
 - **Kind**: free-form device type string selecting firmware behavior, telemetry interpretation, and UI modal.
-- **Hello**: first device request on boot; registers/updates the device, synchronizes time, receives telemetry id offset, and later encryption key/node list.
+- **Hello**: first device request on boot; registers/updates the device, synchronizes time, and later receives encryption key/node list.
 - **Telemetry**: measurement dictionaries stored by a Node. The outer packet has `id`, `payload`, and `cat`.
-- **Payload**: the packet field containing a dictionary or nested lists of dictionaries that flatten into telemetry records.
+- **Payload**: the packet field containing a measurement dictionary stored as one telemetry record.
 - **Queue**: device-side RAM list of unsent telemetry packets, cleared on `200`.
-- **State**: device control parameters stored in device NVS and mirrored in the Node database as `Devices.state`. Actual state remains on the device.
+- **State**: device metadata stored in the Node database (`ip`, `name`, `kind`, `room`), updated by `hello`; there is no `Devices.state` column.
 - **Health**: `GET /health` returning `200`; on devices port `80`, on Nodes port `4545`.
 - **Sync group**: future replacement for accounts; synchronized Nodes share all devices of each other.
 

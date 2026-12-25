@@ -6,11 +6,10 @@
 | --- | --- | --- | --- |
 | `id` | `INT` | primary key | Factory-assigned device id, stable across re-flashing. |
 | `node` | `TEXT` | not null, FK `Nodes(id) ON DELETE RESTRICT` | Primary Node the device belongs to. |
-| `ip` | `TEXT` | not null | IPv4 address reported by the device itself in `hello`. |
+| `ip` | `INET` / `TEXT` | not null | IPv4 address reported by the device itself in `hello`. |
 | `name` | `TEXT` | not null | Human-readable device name. |
 | `kind` | `TEXT` | not null | Free-form device kind string. |
 | `room` | `TEXT` | nullable | Optional room grouping label. |
-| `state` | JSON object | not null, default `{}` | Database representation of device state parameters, not the source of truth for the physical device. |
 | `cat` | timestamp | not null, default current time | First registration time. |
 
 ## Identity and provisioning
@@ -25,13 +24,10 @@
 
 ## State representation
 
-- The device owns its actual state in NVS and determines its own parameters.
-- `Devices.state` is a persisted mirror used by the web interface because the web client reads device state from the database.
-- The mirror is updated in two cases:
-  - when the web sends a state-update request through the Node API;
-  - when the device sends `hello` and reports its current state.
-- Updating the mirror does not make the database authoritative for the device. A device that is unreachable or has a different local state remains independent until the next successful synchronization.
-- The state is stored as a JSON object. Keys and value types are kind-specific.
+- The database does not store a separate state dictionary. Device metadata (`ip`, `name`, `kind`, `room`) is the database representation of the device.
+- Device metadata is updated when the device sends `hello`.
+- There is no web-driven state-update contract or background state synchronization in the MVP.
+- Latest device activity is derived from `Telemetry.cat` as `last_seen`.
 
 ## Hello upsert
 
@@ -40,16 +36,15 @@ The device sends `hello` to its primary Node on boot. It serves as registration 
 For a new `id`:
 
 1. Insert the device with its payload fields and link it to the primary Node.
-2. Store the reported state in `Devices.state`.
-3. Return the current Node time, encryption key when encryption exists, and telemetry id offset.
+2. Return the current Node time.
 
 For an existing `id`:
 
-1. Update `ip`, `name`, `kind`, `room`, and the state representation.
+1. Update `ip`, `name`, `kind`, and `room`.
 2. Keep the same primary Node unless a future reassignment changes it.
-3. Return current parameters and pending updates.
+3. Return the current Node time.
 
-The Node updates its list of devices when hello creates or changes a device. In the future that list is shared with other Nodes, and any Node-list change rotates the encryption key.
+The Node updates its list of devices when hello creates or changes a device. In the future that list is shared with other Nodes.
 
 ## Deletion
 
@@ -58,4 +53,4 @@ Device deletion is not exposed in MVP. The schema cascades telemetry when a devi
 ## API mapping
 
 - Hello and telemetry: [device-to-node.md](../api/device-to-node.md)
-- Web device listing and state: [node-http.md](../api/node-http.md)
+- Web device listing: [node-http.md](../api/node-http.md)

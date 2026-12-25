@@ -45,7 +45,7 @@ Device firmware settings are Kconfig options changed with `idf.py menuconfig` un
 | `USE_UDP` | boolean | `false` | TCP is used by default. UDP is not implemented; `true` must fail fast/panic. |
 | `DS18B20_GPIO` | integer | `4` | ESP32-C3 GPIO connected to the DS18B20 DATA pin for `thermometer_outdoor`; use an external 4.7 kOhm pull-up to 3.3 V. |
 
-Device state parameters are stored in NVS. The telemetry retry queue is only in RAM and is cleared by a `200` response from the Node. Device time is synchronized from the Node during every `hello`; telemetry timestamps are Unix seconds.
+Device configuration parameters are stored in NVS. The telemetry retry queue is only in RAM and is cleared by a `200` response from the Node. Device time is synchronized from the Node during every `hello`; telemetry timestamps are Unix microseconds.
 
 Device primary Node reset flow: flash a separate simple firmware that clears NVS, then flash the main firmware again so the compiled `PRIMARY_NODE` fallback is copied into NVS.
 

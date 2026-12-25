@@ -23,10 +23,10 @@ open-iot has no single server API anymore. A Node exposes an HTTP web surface, a
 ## Conventions
 
 - Data exchange uses JSON unless an endpoint is only a health check.
-- Device telemetry timestamps use Unix seconds (`cat`) supplied by the device. Device measurement ids are strings generated with the Node-provided offset.
+- Device telemetry timestamps use Unix microseconds (`cat`) supplied by the device. Telemetry packets are identified by `cat`.
 - Field names use `snake_case`.
 - The word `payload` is used for the outer telemetry packet field and for `Telemetry.payload`; measurement dictionaries are called telemetry.
-- Device state is owned by the device in NVS and mirrored in the Node database. The web client reads state from the Node API, not directly from the device.
+- Device metadata is stored in the Node database and updated by `hello`. The web client reads it from the Node API, not directly from the device.
 - The only data the web client gets directly from a device is the `/health` response; everything else comes from the Node database.
 
 ## Surface catalog

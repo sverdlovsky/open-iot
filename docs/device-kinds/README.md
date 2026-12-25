@@ -6,12 +6,12 @@
 - Each kind document defines:
   - the hardware and firmware location under `firmware/<kind>/`;
   - the telemetry dictionary: measurement keys and units;
-  - the state dictionary stored on the device in NVS and mirrored in the Node database;
+  - the device state, meaning metadata stored in the Node database and configuration stored in NVS;
   - the frontend presentation/modal and any dedicated device behavior.
 - Firmware uses ESP-IDF unless a kind document says otherwise. Mbed TLS is planned for the queued encryption feature.
 - All kinds use the shared device-to-Node protocol on `45454` and expose `/health` on port `80` plus direct traffic on `54545`.
 - Kinds without a dedicated frontend modal use the generic `Switch.svelte` modal.
-- The web client displays state and telemetry from the Node database. It does not obtain state directly from the device.
+- The web client displays device metadata and telemetry from the Node database. It does not obtain state directly from the device.
 
 ## Kinds
 

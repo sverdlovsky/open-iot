@@ -15,21 +15,20 @@ On each measurement timer tick the device reads DS18B20 and creates one packet:
 
 ```json
 {
-  "id": "12",
-  "payload": {"temperature": 18.4},
-  "cat": 1766481600
+  "payload": {"t": 18.4},
+  "cat": 1766481600000000
 }
 ```
 
-- The payload is a single dictionary with one key, `temperature`.
-- `temperature` is a JSON number in degrees Celsius with one decimal place (0.1 C precision), read from the DS18B20 at 12-bit resolution and rounded to the nearest tenth. The value is stored in `Telemetry.payload` without Node-side kind validation.
+- The payload is a single dictionary with one key, `t`.
+- `t` is a JSON number in degrees Celsius with one decimal place (0.1 C precision), read from the DS18B20 at 12-bit resolution and rounded to the nearest tenth. The value is stored in `Telemetry.payload` without Node-side kind validation.
 - If a DS18B20 read fails (no presence pulse, CRC mismatch, or out-of-range value), no packet is appended on that tick.
 - Multiple readings while the Node is unreachable stay in the RAM queue as separate packets until the Node accepts them.
-- `cat` is set from the device clock synchronized during `hello`; the id is `telemetry_id_offset + local_counter` as decimal text, with the counter reset to `0` on each successful `hello`.
+- `cat` is set from the device clock synchronized during `hello` and is a Unix timestamp in microseconds. There is no packet id or offset.
 
 ## State
 
-The MVP outdoor thermometer has no required controllable parameters. Its state dictionary may be empty (`{}`) and is persisted in NVS like any other device state. Any future calibration or configuration parameters must be documented here and in the device firmware.
+The MVP outdoor thermometer has no required controllable parameters. Its metadata (`ip`, `name`, `kind`, `room`) is stored in the database and updated by `hello`. Device configuration lives in NVS; future calibration parameters must be documented here and in the device firmware.
 
 ## Health and direct API
 
@@ -42,5 +41,5 @@ The MVP outdoor thermometer has no required controllable parameters. Its state d
 - `DEVICE_KIND=thermometer_outdoor`.
 - Wi-Fi station settings come from `WIFI_SSID` and `WIFI_PASSWORD` in Kconfig (`idf.py menuconfig`).
 - `PRIMARY_NODE` compiled address is copied to NVS on first boot if NVS has no primary Node value.
-- State (`{}` initially) and primary Node settings live in NVS. Resetting NVS requires the separate NVS-clear firmware flow.
+- Configuration and primary Node settings live in NVS. Resetting NVS requires the separate NVS-clear firmware flow.
 - Build with ESP-IDF for `esp32c3`: `idf.py set-target esp32c3`, configure the settings under `Open-IoT device settings`, then `idf.py build flash monitor`.
