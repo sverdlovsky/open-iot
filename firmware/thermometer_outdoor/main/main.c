@@ -7,7 +7,6 @@
 #include <time.h>
 
 #include "app_config.h"
-#include "cJSON.h"
 #include "device_http.h"
 #include "direct_api.h"
 #include "ds18b20.h"
@@ -16,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "health_server.h"
+#include "json_util.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 #include "storage.h"
@@ -35,75 +35,39 @@ static void set_device_time(int64_t unix_seconds) {
 }
 
 static char *build_hello_body(const char *ip) {
-    cJSON *root = cJSON_CreateObject();
-    if (root == NULL) {
+    json_buffer_t buffer = {0};
+    if (!json_buffer_init(&buffer)) {
         return NULL;
     }
 
-    cJSON_AddNumberToObject(root, "id", CONFIG_DEVICE_ID);
-    cJSON_AddStringToObject(root, "ip", ip);
-    cJSON_AddStringToObject(root, "name", CONFIG_DEVICE_NAME);
-    cJSON_AddStringToObject(root, "kind", CONFIG_DEVICE_KIND);
-    if (CONFIG_DEVICE_ROOM[0] != '\0') {
-        cJSON_AddStringToObject(root, "room", CONFIG_DEVICE_ROOM);
-    } else {
-        cJSON_AddItemToObject(root, "room", cJSON_CreateNull());
-    }
-
-    cJSON *state = cJSON_CreateObject();
-    if (state == NULL) {
-        cJSON_Delete(root);
-        return NULL;
-    }
-
-    char state_buffer[STORAGE_STATE_MAX_LEN] = {0};
-    if (storage_get_state(state_buffer, sizeof(state_buffer)) == ESP_OK) {
-        cJSON *parsed_state = cJSON_Parse(state_buffer);
-        if (cJSON_IsObject(parsed_state)) {
-            cJSON_Delete(state);
-            state = parsed_state;
+    bool ok = json_buffer_appendf(&buffer, "{\"id\":%d,\"ip\":", CONFIG_DEVICE_ID) &&
+              json_buffer_append_string(&buffer, ip) &&
+              json_buffer_append(&buffer, ",\"name\":") &&
+              json_buffer_append_string(&buffer, CONFIG_DEVICE_NAME) &&
+              json_buffer_append(&buffer, ",\"kind\":") &&
+              json_buffer_append_string(&buffer, CONFIG_DEVICE_KIND) &&
+              json_buffer_append(&buffer, ",\"room\":");
+    if (ok) {
+        if (CONFIG_DEVICE_ROOM[0] != '\0') {
+            ok = json_buffer_append_string(&buffer, CONFIG_DEVICE_ROOM);
         } else {
-            cJSON_Delete(parsed_state);
+            ok = json_buffer_append(&buffer, "null");
         }
     }
-    cJSON_AddItemToObject(root, "state", state);
+    if (ok) {
+        ok = json_buffer_append(&buffer, "}");
+    }
 
-    char *body = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
-    return body;
-}
-
-static bool parse_int64_item(const cJSON *item, int64_t *out) {
-    if (item == NULL) {
-        return false;
+    if (!ok) {
+        json_buffer_free(&buffer);
+        return NULL;
     }
-    if (cJSON_IsNumber(item)) {
-        *out = (int64_t)item->valuedouble;
-        return true;
-    }
-    if (cJSON_IsString(item) && item->valuestring != NULL) {
-        char *end = NULL;
-        long long value = strtoll(item->valuestring, &end, 10);
-        if (end != item->valuestring && *end == '\0') {
-            *out = (int64_t)value;
-            return true;
-        }
-    }
-    return false;
+    return buffer.data;
 }
 
 static bool parse_hello_response(const char *response, int64_t *time_out) {
-    cJSON *root = cJSON_Parse(response);
-    if (root == NULL || !cJSON_IsObject(root)) {
-        cJSON_Delete(root);
-        return false;
-    }
-
     int64_t server_time = 0;
-    cJSON *time_item = cJSON_GetObjectItemCaseSensitive(root, "time");
-    bool ok = parse_int64_item(time_item, &server_time) && server_time > 0;
-    cJSON_Delete(root);
-    if (!ok) {
+    if (!json_get_int64(response, "time", &server_time) || server_time <= 0) {
         return false;
     }
 
@@ -163,7 +127,7 @@ void app_main(void) {
         int status_code = 0;
         err = device_http_post(primary_node, NODE_PORT, "/hello", hello_body,
                                response, sizeof(response), &response_len, &status_code);
-        cJSON_free(hello_body);
+        free(hello_body);
 
         if (err == ESP_OK && status_code == 200 &&
             parse_hello_response(response, &server_time)) {
@@ -203,7 +167,7 @@ void app_main(void) {
                 int status_code = 0;
                 err = device_http_post(primary_node, NODE_PORT, "/telemetry", body,
                                        NULL, 0, NULL, &status_code);
-                cJSON_free(body);
+                free(body);
                 if (err == ESP_OK && status_code == 200) {
                     telemetry_clear();
                 } else {

@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-#include "cJSON.h"
+#include "json_util.h"
 #include "sdkconfig.h"
 
 typedef struct {
@@ -42,46 +42,42 @@ void telemetry_clear(void) {
     s_count = 0;
 }
 
+static void format_temperature_tenths(int16_t tenths, char *out, size_t out_size) {
+    int value = (int)tenths;
+    const char *sign = "";
+    if (value < 0) {
+        sign = "-";
+        value = -value;
+    }
+    snprintf(out, out_size, "%s%d.%d", sign, value / 10, value % 10);
+}
+
 char *telemetry_build_body(void) {
-    cJSON *root = cJSON_CreateObject();
-    if (root == NULL) {
+    json_buffer_t buffer = {0};
+    if (!json_buffer_init(&buffer)) {
         return NULL;
     }
 
-    cJSON_AddNumberToObject(root, "device_id", CONFIG_DEVICE_ID);
+    bool ok = json_buffer_appendf(&buffer, "{\"device_id\":%d,\"packets\":[",
+                                  CONFIG_DEVICE_ID);
 
-    cJSON *packets = cJSON_CreateArray();
-    if (packets == NULL) {
-        cJSON_Delete(root);
+    for (size_t i = 0; ok && i < s_count; i++) {
+        const telemetry_packet_t *packet = &s_queue[(s_head + i) % QUEUE_MAX_ITEMS];
+        char temperature[16] = {0};
+        format_temperature_tenths(packet->temperature_tenths, temperature,
+                                  sizeof(temperature));
+        ok = json_buffer_appendf(
+            &buffer,
+            "%s{\"payload\":{\"t\":%s},\"cat\":%lld}",
+            i > 0 ? "," : "", temperature, (long long)packet->cat);
+    }
+
+    if (ok) {
+        ok = json_buffer_append(&buffer, "]}");
+    }
+    if (!ok) {
+        json_buffer_free(&buffer);
         return NULL;
     }
-    cJSON_AddItemToObject(root, "packets", packets);
-
-    for (size_t i = 0; i < s_count; i++) {
-        const telemetry_packet_t *packet =
-            &s_queue[(s_head + i) % QUEUE_MAX_ITEMS];
-
-        cJSON *item = cJSON_CreateObject();
-        if (item == NULL) {
-            cJSON_Delete(root);
-            return NULL;
-        }
-
-        cJSON *payload = cJSON_CreateObject();
-        if (payload == NULL) {
-            cJSON_Delete(item);
-            cJSON_Delete(root);
-            return NULL;
-        }
-        cJSON_AddNumberToObject(payload, "t",
-                                (double)packet->temperature_tenths / 10.0);
-        cJSON_AddItemToObject(item, "payload", payload);
-
-        cJSON_AddNumberToObject(item, "cat", (double)packet->cat);
-        cJSON_AddItemToArray(packets, item);
-    }
-
-    char *body = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
-    return body;
+    return buffer.data;
 }

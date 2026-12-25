@@ -5,12 +5,13 @@ idf_component_register(
         "storage.c"
         "ds18b20.c"
         "telemetry.c"
+        "json_util.c"
         "device_http.c"
         "health_server.c"
         "direct_api.c"
     INCLUDE_DIRS "."
     REQUIRES
-        driver
+        esp_driver_gpio
         esp_event
         esp_http_client
         esp_http_server
@@ -18,7 +19,6 @@ idf_component_register(
         esp_rom
         esp_wifi
         freertos
-        json
         lwip
         nvs_flash
 )
