@@ -12,7 +12,11 @@ config:
   treeView:
     showIcons: false
     defaultIconPack: material-icon-theme
-    theme: dark
+    themeVariables:
+        treeView:
+            labelColor: '#ffffff'
+            dirLabelColor: '#eeeeee'
+            lineColor: '#888888'
     filenameIcons:
       Dockerfile: docker
       LICENSE: license
