@@ -28,7 +28,7 @@ config:
       .yaml: yaml
       .yml: yaml
 ---
-treeView
+treeView-beta
     .config/
         docker/ ## container configuration
         k8s/ ## Kubernetes configuration
@@ -89,7 +89,7 @@ config:
     extensionIcons:
       .md: markdown
 ---
-treeView
+treeView-beta
     docs/
         "<a href='README.md'>README.md</a>" :::highlight ## this map, core terms, documentation rules
         "<a href='architecture/README.md'>architecture</a>/"
