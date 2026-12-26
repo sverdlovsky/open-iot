@@ -8,6 +8,11 @@ The message shapes and transport paths below are agreed for MVP. Future fields s
 
 `hello` is the first request a device sends to its primary Node after power-on. It combines device registration and time synchronization.
 
+```mermaid
+GET / HTTP/1.1
+Host: 127.0.0.1:4096
+```
+
 ```http
 POST http://{primary_node}:45454/hello HTTP/1.1
 Content-Type: application/json
