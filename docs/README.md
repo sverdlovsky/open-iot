@@ -12,6 +12,7 @@ config:
   treeView:
     showIcons: false
     defaultIconPack: material-icon-theme
+    theme: dark
     filenameIcons:
       Dockerfile: docker
       LICENSE: license
@@ -86,6 +87,7 @@ config:
   treeView:
     showIcons: false
     defaultIconPack: material-icon-theme
+    theme: dark
     extensionIcons:
       .md: markdown
 ---
