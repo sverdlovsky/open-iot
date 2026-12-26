@@ -5,12 +5,14 @@
 ### Request fields
 
 ```mermaid
-yaml
-id: integer
-ip: string
-name: string
-kind: string
-room: string | null
+json
+{
+    "id": "integer",
+    "ip": "string",
+    "name": "string",
+    "kind": "string",
+    "room": "string | null"
+}
 ```
 
 | Field | Type | Meaning |
