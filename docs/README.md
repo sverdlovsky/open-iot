@@ -6,44 +6,52 @@ All repository documentation, comments, and identifiers are in English.
 
 ## Project structure
 
-```text
-open-iot/
-├── .config/
-│   ├── docker/                 # container configuration
-│   ├── k8s/                    # Kubernetes configuration
-│   ├── nginx/                  # reverse proxy configuration
-│   ├── postgres/init.sql       # PostgreSQL schema and functions
-│   └── sqlite/init.sql         # SQLite schema
-├── .github/workflows/          # CI workflows
-├── app/                        # unified Tauri Node application
-│   ├── src/                    # SvelteKit frontend source
-│   │   ├── app.css
-│   │   ├── app.d.ts
-│   │   ├── app.html
-│   │   ├── lib/
-│   │   │   ├── Header.svelte
-│   │   │   ├── Icon.svelte
-│   │   │   ├── Toast.svelte
-│   │   │   ├── api.ts
-│   │   │   ├── index.ts
-│   │   │   ├── stores.ts
-│   │   │   └── modals/
-│   │   │       ├── Account.svelte
-│   │   │       └── Switch.svelte
-│   │   └── routes/
-│   │       ├── +layout.svelte
-│   │       └── +page.svelte
-│   ├── src-tauri/              # Rust backend and Tauri configuration
-│   ├── static/
-│   ├── package.json
-│   ├── svelte.config.js
-│   ├── tsconfig.json
-│   └── vite.config.js
-├── firmware/                   # device firmware, one directory per kind
-├── docs/                       # this documentation
-├── AGENTS.md
-├── LICENSE
-└── README.md
+```mermaid
+---
+config:
+  treeView:
+    showIcons: true
+---
+treeView-beta
+    .config/
+        docker/ ## container configuration
+        k8s/ ## Kubernetes configuration
+        nginx/ ## reverse proxy configuration
+        postgres/
+            init.sql icon(logos:sql) ## PostgreSQL schema and functions
+        sqlite/
+            init.sql icon(logos:sql) ## SQLite schema
+    .github/
+        workflows/ ## CI workflows
+    app/ ## unified Tauri Node application
+        src/ ## SvelteKit frontend source
+            app.css icon(logos:css)
+            app.d.ts icon(logos:typescript)
+            app.html icon(logos:html)
+            lib/
+                Header.svelte icon(logos:svelte)
+                Icon.svelte icon(logos:svelte)
+                Toast.svelte icon(logos:svelte)
+                api.ts icon(logos:typescript)
+                index.ts icon(logos:typescript)
+                stores.ts icon(logos:typescript)
+                modals/
+                    Account.svelte icon(logos:svelte)
+                    Switch.svelte icon(logos:svelte)
+            routes/
+                +layout.svelte icon(logos:svelte)
+                +page.svelte icon(logos:svelte)
+        src-tauri/ ## Rust backend and Tauri configuration
+        static/
+        package.json icon(logos:json)
+        svelte.config.js icon(logos:javascript)
+        tsconfig.json icon(logos:json)
+        vite.config.js icon(logos:javascript)
+    firmware/ ## device firmware, one directory per kind
+    docs/ ## this documentation
+    AGENTS.md icon(logos:markdown)
+    LICENSE
+    README.md icon(logos:markdown)
 ```
 
 Notes about the current tree:
@@ -56,49 +64,55 @@ Notes about the current tree:
 
 Paths are relative to `docs/`. Status is shown in brackets.
 
-```text
-docs/
-├── README.md                         # this map, core terms, documentation rules
-├── architecture/
-│   ├── README.md                     # overview and component diagram [agreed]
-│   ├── system.md                     # actors, MVP, ports, data flow [agreed]
-│   ├── state-and-status.md           # state, telemetry timing, status colors [agreed]
-│   ├── security.md                   # trust boundaries and queued encryption [agreed]
-│   ├── configuration.md              # Node and device settings [agreed]
-│   └── roadmap.md                    # queued features and ideas [living]
-├── decisions/
-│   ├── README.md                     # ADR rules, index, template [living]
-│   ├── 0001-factory-assigned-device-id.md
-│   ├── 0002-shared-device-api-token.md
-│   ├── 0003-device-certificates-and-public-keys.md
-│   ├── 0004-ephemeral-presence.md
-│   ├── 0005-device-hello-telemetry-endpoints.md
-│   ├── 0006-postgresql-functions-for-api-operations.md
-│   ├── 0007-unified-tauri-node.md
-│   ├── 0008-mvp-plain-http-no-auth.md
-│   ├── 0009-sqlite-default-postgres-optional.md
-│   ├── 0010-device-clock-ids-payload-flattening.md
-│   ├── 0011-primary-node-nvs.md
-│   └── 0012-device-http-transport-and-kconfig.md
-├── database/
-│   ├── README.md                     # SQLite/Postgres conventions, ER diagram [agreed]
-│   ├── nodes.md                      # known Nodes and local Node identity [agreed]
-│   ├── devices.md                    # device identity, primary Node, metadata [agreed]
-│   ├── telemetry.md                  # payload records, timestamps, PK [agreed]
-│   └── scenarios.md                  # inactive scenarios table [placeholder]
-├── api/
-│   ├── README.md                     # surfaces, ports, conventions [agreed]
-│   ├── node-http.md                  # Node HTTP on 4545: /, /api, /health [agreed]
-│   ├── device-to-node.md             # hello, telemetry packet, Node network [agreed]
-│   └── client-to-device.md           # device /health on 80 and port 54545 [agreed]
-├── device-kinds/
-│   ├── README.md                     # how to describe a device kind [agreed]
-│   ├── thermometer_indoor.md         # SHT40 + ESP32-C3 [draft]
-│   └── thermometer_outdoor.md        # DS18B20 + ESP32-C3, MVP path [agreed]
-├── frontend/
-│   └── README.md                     # SPA behavior, statuses, refresh [living]
-└── operations/
-    └── deployment.md                 # Node modes, ports, storage, network [agreed]
+```mermaid
+---
+config:
+  treeView:
+    showIcons: true
+---
+treeView-beta
+    docs/
+        README.md :::highlight icon(logos:markdown) ## this map, core terms, documentation rules
+        architecture/
+            README.md icon(logos:markdown) ## overview and component diagram [agreed]
+            system.md icon(logos:markdown) ## actors, MVP, ports, data flow [agreed]
+            state-and-status.md icon(logos:markdown) ## state, telemetry timing, status colors [agreed]
+            security.md icon(logos:markdown) ## trust boundaries and queued encryption [agreed]
+            configuration.md icon(logos:markdown) ## Node and device settings [agreed]
+            roadmap.md icon(logos:markdown) ## queued features and ideas [living]
+        decisions/
+            README.md icon(logos:markdown) ## ADR rules, index, template [living]
+            0001-factory-assigned-device-id.md icon(logos:markdown)
+            0002-shared-device-api-token.md icon(logos:markdown)
+            0003-device-certificates-and-public-keys.md icon(logos:markdown)
+            0004-ephemeral-presence.md icon(logos:markdown)
+            0005-device-hello-telemetry-endpoints.md icon(logos:markdown)
+            0006-postgresql-functions-for-api-operations.md icon(logos:markdown)
+            0007-unified-tauri-node.md icon(logos:markdown)
+            0008-mvp-plain-http-no-auth.md icon(logos:markdown)
+            0009-sqlite-default-postgres-optional.md icon(logos:markdown)
+            0010-device-clock-ids-payload-flattening.md icon(logos:markdown)
+            0011-primary-node-nvs.md icon(logos:markdown)
+            0012-device-http-transport-and-kconfig.md icon(logos:markdown)
+        database/
+            README.md icon(logos:markdown) ## SQLite/Postgres conventions, ER diagram [agreed]
+            nodes.md icon(logos:markdown) ## known Nodes and local Node identity [agreed]
+            devices.md icon(logos:markdown) ## device identity, primary Node, metadata [agreed]
+            telemetry.md icon(logos:markdown) ## payload records, timestamps, PK [agreed]
+            scenarios.md icon(logos:markdown) ## inactive scenarios table [placeholder]
+        api/
+            README.md icon(logos:markdown) ## surfaces, ports, conventions [agreed]
+            node-http.md icon(logos:markdown) ## Node HTTP on 4545: /, /api, /health [agreed]
+            device-to-node.md icon(logos:markdown) ## hello, telemetry packet, Node network [agreed]
+            client-to-device.md icon(logos:markdown) ## device /health on 80 and port 54545 [agreed]
+        device-kinds/
+            README.md icon(logos:markdown) ## how to describe a device kind [agreed]
+            thermometer_indoor.md icon(logos:markdown) ## SHT40 + ESP32-C3 [draft]
+            thermometer_outdoor.md icon(logos:markdown) ## DS18B20 + ESP32-C3, MVP path [agreed]
+        frontend/
+            README.md icon(logos:markdown) ## SPA behavior, statuses, refresh [living]
+        operations/
+            deployment.md icon(logos:markdown) ## Node modes, ports, storage, network [agreed]
 ```
 
 `Agreed` means the current model is decided. `Draft` means direction is known but details are still open. `Placeholder` means the schema is reserved without active behavior. `Living` files are updated as implementation changes.
