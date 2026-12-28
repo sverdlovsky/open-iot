@@ -219,7 +219,7 @@ esp_err_t wifi_connect_and_wait(const char *primary_node_ipv4,
         return err;
     }
 
-    s_sta_config = *_g_esp_netif_inherent_sta_config;
+    s_sta_config = _g_esp_netif_inherent_sta_config;
     if (dhcpv4_enabled) {
         s_sta_config.flags = (esp_netif_flags_t)(s_sta_config.flags | ESP_NETIF_DHCP_CLIENT);
     } else {
