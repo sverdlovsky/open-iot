@@ -18,14 +18,14 @@ json
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | integer | Factory-assigned device id, stable across re-flashing. |
-| `ip` | string | IPv4 address reported by the device for direct client access. |
+| `ip` | string | IPv4 address reported by the device for direct client access, or its IPv6 address when no IPv4 address is available. |
 | `name` | string | Device display name. |
 | `kind` | string | Kind such as `thermometer_indoor` or `thermometer_outdoor`. |
 | `room` | string or null | Room grouping label. |
 
 Unknown fields in the request are ignored.
 
-The device sends `hello` to the Node stored in NVS. On first boot, if NVS has no primary Node value, firmware copies the compiled `PRIMARY_NODE` fallback into NVS; after that, the NVS value wins.
+The device sends `hello` to the Node stored in NVS. On first boot, if NVS has no primary Node value, firmware copies the compiled `PRIMARY_NODE` or `PRIMARY_NODE_IPV6` fallback into NVS; after that, the NVS value wins. The device tries IPv4 first when configured and falls back to IPv6 when configured.
 
 ### Node behavior
 

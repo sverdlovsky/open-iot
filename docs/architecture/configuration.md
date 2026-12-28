@@ -33,21 +33,29 @@ Device firmware settings are Kconfig options changed with `idf.py menuconfig` un
 
 | Setting | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `PRIMARY_NODE` | compile-time address | required per build | Address of the Node contacted for `hello` and telemetry. Copied to NVS on first boot only when NVS has no primary Node value; an existing NVS value wins. |
+| `PRIMARY_NODE` | compile-time IPv4 address | required per build unless `PRIMARY_NODE_IPV6` is set | IPv4 address of the Node contacted for `hello` and telemetry. May be empty when `PRIMARY_NODE_IPV6` is set. Copied to NVS on first boot only when NVS has no primary Node value; an existing NVS value wins. |
+| `PRIMARY_NODE_IPV6` | compile-time IPv6 address | empty | IPv6 address of the Node contacted for `hello` and telemetry. May be empty when `PRIMARY_NODE` is set. Copied to NVS on first boot only when NVS has no IPv6 primary Node value; an existing NVS value wins. |
 | `DEVICE_ID` | integer | required | Factory-assigned device id, stable across re-flashing. |
 | `DEVICE_NAME` | string | required | Human-readable name sent in `hello`. |
 | `DEVICE_KIND` | string | required | Kind, for example `thermometer_indoor` or `thermometer_outdoor`. |
 | `DEVICE_ROOM` | string | optional | Room grouping label; sent as `null` when empty. |
 | `WIFI_SSID` | string | required per build | Wi-Fi station network name. |
 | `WIFI_PASSWORD` | string | optional | Wi-Fi station password; empty selects an open network. |
+| `DEVICE_IPV4` | IPv4 address string | empty | Optional static IPv4 address. Empty uses DHCP when `USE_DHCP` is enabled, or disables IPv4 when `USE_DHCP` is disabled. |
+| `DEVICE_IPV4_NETMASK` | IPv4 address string | `255.255.255.0` | Netmask used with a static `DEVICE_IPV4`. |
+| `DEVICE_IPV4_GATEWAY` | IPv4 address string | empty | Gateway used with a static `DEVICE_IPV4`; empty means `0.0.0.0` (on-link only). |
+| `DEVICE_IPV6` | IPv6 address string | empty | Optional static IPv6 address. Empty uses IPv6 router advertisements (SLAAC) when `USE_DHCP` is enabled, or disables IPv6 global addressing when `USE_DHCP` is disabled. A filled value disables IPv6 RA/SLAAC. |
+| `USE_DHCP` | boolean | `true` | Listen for DHCPv4 and IPv6 router advertisements (SLAAC). When disabled, only static addresses are used. |
 | `TELEMETRY_INTERVAL_SECONDS` | integer | `60` | Measurement and send-attempt timer. Every measurement creates a telemetry packet; there are no liveness-only requests. |
-| `TELEMETRY_QUEUE_MAX_ITEMS` | integer | `60` | Maximum number of packets in the RAM queue. When full, the oldest packet is removed on each measurement before appending the new one. |
+| `TELEMETRY_QUEUE_MAX_ITEMS` | integer | `1440` | Maximum number of packets in the RAM queue. When full, the oldest packet is removed on each measurement before appending the new one. |
 | `USE_UDP` | boolean | `false` | TCP is used by default. UDP is not implemented; `true` must fail fast/panic. |
 | `DS18B20_GPIO` | integer | `4` | ESP32-C3 GPIO connected to the DS18B20 DATA pin for `thermometer_outdoor`; use an external 4.7 kOhm pull-up to 3.3 V. |
 
-Device configuration parameters are stored in NVS. The telemetry retry queue is only in RAM and is cleared by a `200` response from the Node. Device time is synchronized from the Node during every `hello`; telemetry timestamps are Unix microseconds.
+Primary Node addresses are stored in NVS; other firmware settings are compile-time Kconfig options. The telemetry retry queue is only in RAM and is cleared by a `200` response from the Node. Device time is synchronized from the Node during every `hello`; telemetry timestamps are Unix microseconds.
 
-Device primary Node reset flow: flash a separate simple firmware that clears NVS, then flash the main firmware again so the compiled `PRIMARY_NODE` fallback is copied into NVS.
+Firmware can operate with IPv4 only, IPv6 only, or dual-stack. If both primary Node addresses are configured, the device tries IPv4 first and falls back to IPv6. The `ip` field in `hello` reports the preferred device IPv4 address, or the device IPv6 address when IPv4 is unavailable.
+
+Device primary Node reset flow: flash a separate simple firmware that clears NVS, then flash the main firmware again so the compiled `PRIMARY_NODE` and `PRIMARY_NODE_IPV6` fallbacks are copied into NVS.
 
 ## Timing example
 

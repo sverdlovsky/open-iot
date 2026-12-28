@@ -42,7 +42,12 @@ esp_err_t device_http_post(const char *host, int port, const char *path,
     }
 
     char url[256];
-    int written = snprintf(url, sizeof(url), "http://%s:%d%s", host, port, path);
+    int written;
+    if (strchr(host, ':') != NULL && host[0] != '[') {
+        written = snprintf(url, sizeof(url), "http://[%s]:%d%s", host, port, path);
+    } else {
+        written = snprintf(url, sizeof(url), "http://%s:%d%s", host, port, path);
+    }
     if (written < 0 || (size_t)written >= sizeof(url)) {
         return ESP_ERR_INVALID_SIZE;
     }

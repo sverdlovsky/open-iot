@@ -40,6 +40,7 @@ The MVP outdoor thermometer has no required controllable parameters. Its metadat
 
 - `DEVICE_KIND=thermometer_outdoor`.
 - Wi-Fi station settings come from `WIFI_SSID` and `WIFI_PASSWORD` in Kconfig (`idf.py menuconfig`).
-- `PRIMARY_NODE` compiled address is copied to NVS on first boot if NVS has no primary Node value.
+- `PRIMARY_NODE` and `PRIMARY_NODE_IPV6` compiled addresses are copied to NVS on first boot if NVS has no corresponding primary Node value. Either address may be empty; IPv6-only operation is supported when `PRIMARY_NODE` is empty.
+- `DEVICE_IPV4` and `DEVICE_IPV6` optionally set static addresses. `USE_DHCP` controls listening for DHCPv4 and IPv6 RA/SLAAC; filling a static address disables the corresponding automatic configuration.
 - Configuration and primary Node settings live in NVS. Resetting NVS requires the separate NVS-clear firmware flow.
 - Build with ESP-IDF for `esp32c3`: `idf.py set-target esp32c3`, configure the settings under `Open-IoT device settings`, then `idf.py build flash monitor`.

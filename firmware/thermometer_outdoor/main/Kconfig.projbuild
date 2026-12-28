@@ -4,9 +4,19 @@ menu "Open-IoT device settings"
         string "PRIMARY_NODE"
         default "192.168.1.100"
         help
-            Address of the primary Node contacted for hello and telemetry.
+            IPv4 address of the primary Node contacted for hello and
+            telemetry. May be left empty when PRIMARY_NODE_IPV6 is set.
             On first boot it is copied into NVS when NVS has no primary Node
             value. An existing NVS value takes precedence after that.
+
+    config PRIMARY_NODE_IPV6
+        string "PRIMARY_NODE_IPV6"
+        default ""
+        help
+            IPv6 address of the primary Node contacted for hello and
+            telemetry. May be left empty when PRIMARY_NODE is set.
+            On first boot it is copied into NVS when NVS has no IPv6 primary
+            Node value. An existing NVS value takes precedence after that.
 
     config DEVICE_ID
         int "DEVICE_ID"
@@ -42,8 +52,8 @@ menu "Open-IoT device settings"
 
     config TELEMETRY_QUEUE_MAX_ITEMS
         int "TELEMETRY_QUEUE_MAX_ITEMS"
-        range 1 1000
-        default 60
+        range 1 86400
+        default 1440
         help
             Maximum number of telemetry packets kept in RAM.
 
@@ -65,6 +75,45 @@ menu "Open-IoT device settings"
         default ""
         help
             Wi-Fi station password. Leave empty for an open network.
+
+    config DEVICE_IPV4
+        string "DEVICE_IPV4"
+        default ""
+        help
+            Optional static IPv4 address of the device. Leave empty to use
+            DHCP when USE_DHCP is enabled, or to disable IPv4 when USE_DHCP
+            is disabled.
+
+    config DEVICE_IPV4_NETMASK
+        string "DEVICE_IPV4_NETMASK"
+        default "255.255.255.0"
+        help
+            IPv4 netmask used when DEVICE_IPV4 is set.
+
+    config DEVICE_IPV4_GATEWAY
+        string "DEVICE_IPV4_GATEWAY"
+        default ""
+        help
+            IPv4 gateway used when DEVICE_IPV4 is set. Leave empty to use
+            0.0.0.0 (on-link traffic only).
+
+    config DEVICE_IPV6
+        string "DEVICE_IPV6"
+        default ""
+        help
+            Optional static IPv6 address of the device. Leave empty to use
+            IPv6 router advertisements (SLAAC) when USE_DHCP is enabled, or
+            to disable IPv6 global addressing when USE_DHCP is disabled.
+            Setting DEVICE_IPV6 disables IPv6 RA/SLAAC.
+
+    config USE_DHCP
+        bool "USE_DHCP"
+        default y
+        help
+            Listen for DHCPv4 and IPv6 router advertisements (SLAAC).
+            When disabled, the device ignores DHCP and RA and uses only
+            static addresses. A filled DEVICE_IPV4 or DEVICE_IPV6 also
+            disables the corresponding automatic configuration.
 
     config DS18B20_GPIO
         int "DS18B20_GPIO"

@@ -75,20 +75,54 @@ static bool parse_hello_response(const char *response, int64_t *time_out) {
     return true;
 }
 
-void app_main(void) {
-    if (CONFIG_USE_UDP) {
-        ESP_LOGE(TAG, "USE_UDP=true is not implemented; MVP uses TCP");
-        abort();
+static esp_err_t post_to_primary_node(const char *primary_node_ipv4,
+                                      const char *primary_node_ipv6,
+                                      const char *path, const char *body,
+                                      char *response, size_t response_size,
+                                      size_t *response_len, int *status_code) {
+    if (status_code == NULL) {
+        return ESP_ERR_INVALID_ARG;
     }
+    *status_code = 0;
+
+    const char *hosts[2] = {primary_node_ipv4, primary_node_ipv6};
+    esp_err_t last_err = ESP_ERR_INVALID_STATE;
+    int last_status = 0;
+    bool tried = false;
+
+    for (size_t i = 0; i < 2; i++) {
+        if (hosts[i] == NULL || hosts[i][0] == '\0') {
+            continue;
+        }
+        tried = true;
+        int status = 0;
+        esp_err_t err = device_http_post(hosts[i], NODE_PORT, path, body,
+                                         response, response_size, response_len,
+                                         &status);
+        last_err = err;
+        last_status = status;
+        if (err == ESP_OK && status == 200) {
+            *status_code = status;
+            return ESP_OK;
+        }
+    }
+
+    if (!tried) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *status_code = last_status;
+    return last_err;
+}
+
+void app_main(void) {
+#if defined(CONFIG_USE_UDP) && CONFIG_USE_UDP
+    ESP_LOGE(TAG, "USE_UDP=true is not implemented; MVP uses TCP");
+    abort();
+#endif
     if (CONFIG_WIFI_SSID[0] == '\0') {
         ESP_LOGE(TAG, "WIFI_SSID is empty; configure it with menuconfig");
         abort();
     }
-    if (CONFIG_PRIMARY_NODE[0] == '\0') {
-        ESP_LOGE(TAG, "PRIMARY_NODE is empty; configure it with menuconfig");
-        abort();
-    }
-
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -99,13 +133,28 @@ void app_main(void) {
     ESP_ERROR_CHECK(storage_init());
 
     char primary_node[MAX_PRIMARY_NODE_LEN] = {0};
+    char primary_node_ipv6[MAX_PRIMARY_NODE_LEN] = {0};
     ESP_ERROR_CHECK(storage_get_primary_node(primary_node, sizeof(primary_node)));
-    ESP_LOGI(TAG, "Primary Node address: %s", primary_node);
+    ESP_ERROR_CHECK(storage_get_primary_node_ipv6(primary_node_ipv6,
+                                                  sizeof(primary_node_ipv6)));
+    if (primary_node[0] == '\0' && primary_node_ipv6[0] == '\0') {
+        ESP_LOGE(TAG, "Both PRIMARY_NODE and PRIMARY_NODE_IPV6 are empty");
+        abort();
+    }
+    ESP_LOGI(TAG, "Primary Node IPv4: %s",
+             primary_node[0] != '\0' ? primary_node : "(none)");
+    ESP_LOGI(TAG, "Primary Node IPv6: %s",
+             primary_node_ipv6[0] != '\0' ? primary_node_ipv6 : "(none)");
 
     ESP_ERROR_CHECK(ds18b20_init(CONFIG_DS18B20_GPIO));
 
-    char device_ip[16] = {0};
-    ESP_ERROR_CHECK(wifi_connect_and_wait(device_ip, sizeof(device_ip)));
+    network_addresses_t addresses = {0};
+    ESP_ERROR_CHECK(wifi_connect_and_wait(primary_node, primary_node_ipv6, &addresses));
+    const char *device_ip = addresses.ipv4[0] != '\0' ? addresses.ipv4 : addresses.ipv6;
+    if (device_ip[0] == '\0') {
+        ESP_LOGE(TAG, "Device has no IPv4 or IPv6 address");
+        abort();
+    }
 
     ESP_ERROR_CHECK(health_server_start());
     err = direct_api_start();
@@ -125,8 +174,8 @@ void app_main(void) {
         char response[MAX_HTTP_RESPONSE_LEN] = {0};
         size_t response_len = 0;
         int status_code = 0;
-        err = device_http_post(primary_node, NODE_PORT, "/hello", hello_body,
-                               response, sizeof(response), &response_len, &status_code);
+        err = post_to_primary_node(primary_node, primary_node_ipv6, "/hello", hello_body,
+                                   response, sizeof(response), &response_len, &status_code);
         free(hello_body);
 
         if (err == ESP_OK && status_code == 200 &&
@@ -165,8 +214,8 @@ void app_main(void) {
                 ESP_LOGE(TAG, "Failed to build telemetry body");
             } else {
                 int status_code = 0;
-                err = device_http_post(primary_node, NODE_PORT, "/telemetry", body,
-                                       NULL, 0, NULL, &status_code);
+                err = post_to_primary_node(primary_node, primary_node_ipv6, "/telemetry", body,
+                                           NULL, 0, NULL, &status_code);
                 free(body);
                 if (err == ESP_OK && status_code == 200) {
                     telemetry_clear();

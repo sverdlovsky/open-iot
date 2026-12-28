@@ -7,4 +7,5 @@
 
 esp_err_t storage_init(void);
 esp_err_t storage_get_primary_node(char *out, size_t out_len);
+esp_err_t storage_get_primary_node_ipv6(char *out, size_t out_len);
 esp_err_t storage_get_state(char *out, size_t out_len);

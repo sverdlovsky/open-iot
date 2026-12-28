@@ -119,6 +119,7 @@ treeView-beta
             0010-device-clock-ids-payload-flattening.md
             0011-primary-node-nvs.md
             0012-device-http-transport-and-kconfig.md
+            0013-ipv6-and-static-addressing.md
         database/
             README.md ## SQLite/Postgres conventions, ER diagram [agreed]
             nodes.md ## known Nodes and local Node identity [agreed]

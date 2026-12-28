@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `id` | `INT` | primary key | Factory-assigned device id, stable across re-flashing. |
 | `node` | `TEXT` | not null, FK `Nodes(id) ON DELETE RESTRICT` | Primary Node the device belongs to. |
-| `ip` | `INET` / `TEXT` | not null | IPv4 address reported by the device itself in `hello`. |
+| `ip` | `INET` / `TEXT` | not null | IPv4 or IPv6 address reported by the device itself in `hello`. |
 | `name` | `TEXT` | not null | Human-readable device name. |
 | `kind` | `TEXT` | not null | Free-form device kind string. |
 | `room` | `TEXT` | nullable | Optional room grouping label. |

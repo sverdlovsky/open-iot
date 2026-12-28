@@ -26,6 +26,7 @@ Keep each ADR short. State the context, the decision, the consequences, and the 
 | `0010-device-clock-ids-payload-flattening.md` | Device timestamps, payload records, RAM queue | Accepted |
 | `0011-primary-node-nvs.md` | Compiled primary Node fallback and NVS override, separate NVS-clear firmware | Accepted |
 | `0012-device-http-transport-and-kconfig.md` | Device hello and telemetry use HTTP/1.1 JSON on 45454; firmware settings use Kconfig | Accepted |
+| `0013-ipv6-and-static-addressing.md` | Separate IPv4/IPv6 primary Node and device addresses; shared DHCP/RA toggle; static addresses disable matching auto-configuration | Accepted |
 
 ## Template
 
