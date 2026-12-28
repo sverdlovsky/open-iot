@@ -128,9 +128,15 @@ treeView-beta
             scenarios.md ## inactive scenarios table [placeholder]
         api/
             README.md ## surfaces, ports, conventions [agreed]
-            node-http.md ## Node HTTP on 4545: /, /api, /health [agreed]
-            device-to-node.md ## hello, telemetry packet, Node network [agreed]
-            client-to-device.md ## device /health on 80 and port 54545 [agreed]
+            app/
+                http/
+                    README.md ## Node HTTP on 4545: /, /api, /health [agreed]
+                iot/
+                    README.md ## hello, telemetry packet, Node network [agreed]
+            device/
+                README.md ## device /health on 80 and port 54545 [agreed]
+                http/
+                iot/
         device-kinds/
             README.md ## how to describe a device kind [agreed]
             thermometer_indoor.md ## SHT40 + ESP32-C3 [draft]
