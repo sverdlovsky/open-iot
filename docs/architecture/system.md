@@ -74,7 +74,7 @@ A device measures on its timer and builds one packet per measurement:
 - The device appends each new packet to an in-memory queue. Parameters such as state live in NVS; the telemetry queue does not.
 - The whole queue is sent to the Node. If the Node returns `200`, the queue is cleared. Otherwise the queue remains and is sent again after the next measurement.
 - The device continues measuring on schedule while the Node is unavailable.
-- The maximum queue length is configured by `TELEMETRY_QUEUE_MAX_ITEMS`. When full, the oldest one item is removed on each measurement before appending the new one.
+- The maximum queue length is configured by `TEL_QUEUE_MAX`. When full, the oldest one item is removed on each measurement before appending the new one.
 
 The Node stores dictionaries in SQLite by default or PostgreSQL when `DATABASE_URL` is set. There is no received timestamp, packet id, offset, or payload flattening. Telemetry is keyed by the device-provided `cat` timestamp.
 

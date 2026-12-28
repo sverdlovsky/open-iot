@@ -11,7 +11,7 @@
 
 #define NVS_NAMESPACE "open_iot"
 #define KEY_PRIMARY_NODE "primary_node"
-#define KEY_PRIMARY_NODE_IPV6 "primary_node_ipv6"
+#define KEY_PRIMARY_NODE_IPV6 "primary_ipv6"
 #define KEY_STATE "state"
 
 static const char *TAG = "storage";
@@ -61,12 +61,11 @@ esp_err_t storage_init(void) {
         return err;
     }
 
-    err = init_primary_node_key(KEY_PRIMARY_NODE, CONFIG_PRIMARY_NODE, "PRIMARY_NODE");
+    err = init_primary_node_key(KEY_PRIMARY_NODE, CONFIG_NODE_IPV4, "NODE_IPV4");
     if (err != ESP_OK) {
         return err;
     }
-    err = init_primary_node_key(KEY_PRIMARY_NODE_IPV6, CONFIG_PRIMARY_NODE_IPV6,
-                                "PRIMARY_NODE_IPV6");
+    err = init_primary_node_key(KEY_PRIMARY_NODE_IPV6, CONFIG_NODE_IPV6, "NODE_IPV6");
     if (err != ESP_OK) {
         return err;
     }

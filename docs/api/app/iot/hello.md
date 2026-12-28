@@ -25,7 +25,7 @@ json
 
 Unknown fields in the request are ignored.
 
-The device sends `hello` to the Node stored in NVS. On first boot, if NVS has no primary Node value, firmware copies the compiled `PRIMARY_NODE` or `PRIMARY_NODE_IPV6` fallback into NVS; after that, the NVS value wins. The device tries IPv4 first when configured and falls back to IPv6 when configured.
+The device sends `hello` to the Node stored in NVS. On first boot, if NVS has no primary Node value, firmware copies the compiled `NODE_IPV4` or `NODE_IPV6` fallback into NVS; after that, the NVS value wins. The device tries IPv4 first when configured and falls back to IPv6 when configured.
 
 ### Node behavior
 
@@ -84,8 +84,8 @@ Packets are identified by `cat`; there is no packet id or offset.
 
 ### Queue behavior
 
-- `TELEMETRY_INTERVAL_SECONDS` controls measurement and send attempts; default `60`.
-- `TELEMETRY_QUEUE_MAX_ITEMS` bounds the RAM list; default `60`. On overflow, the oldest item is removed once per measurement before appending the new packet.
+- `TEL_INTERVAL` controls measurement and send attempts; default `60`.
+- `TEL_QUEUE_MAX` bounds the RAM list; default `1440`. On overflow, the oldest item is removed once per measurement before appending the new packet.
 - The whole queue is sent on each attempt.
 - HTTP `200` from the Node clears the queue.
 - Any failure leaves the queue intact; the device retries the entire queue after the next measurement.

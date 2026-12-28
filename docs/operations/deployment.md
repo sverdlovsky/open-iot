@@ -36,10 +36,10 @@ The `api/` and `web/` directories remain separate until they are merged into the
 ## Device provisioning
 
 - Firmware is expected under `firmware/<kind>/` for each device kind. ESP-IDF is the primary framework; Mbed TLS is planned for the encryption feature.
-- Compile `PRIMARY_NODE` into firmware as the initial Node address. On first boot, if NVS has no primary Node value, it is copied to NVS. If NVS already has a value, the compiled fallback is ignored.
+- Compile `NODE_IPV4` and/or `NODE_IPV6` into firmware as the initial Node address. On first boot, if NVS has no primary Node value, it is copied to NVS. If NVS already has a value, the compiled fallback is ignored.
 - State parameters and the primary Node value live in NVS. The telemetry retry queue lives only in RAM.
 - To reset NVS, flash a separate simple NVS-clear firmware, then flash the main firmware again.
-- Device settings include `DEVICE_ID`, `DEVICE_NAME`, `DEVICE_KIND`, `DEVICE_ROOM`, `TELEMETRY_INTERVAL_SECONDS`, `TELEMETRY_QUEUE_MAX_ITEMS`, and `USE_UDP`. See [configuration.md](../architecture/configuration.md).
+- Device settings include `DEVICE_ID`, `DEVICE_NAME`, `DEVICE_KIND`, `DEVICE_ROOM`, `WIFI_SSID`, `WIFI_PASSWORD`, `USE_DHCP`, `IPV4`, `IPV4_NETMASK`, `IPV4_GATEWAY`, `IPV6`, `IPV6_GATEWAY`, `TEL_INTERVAL`, `TEL_QUEUE_MAX`, and `USE_UDP`. See [configuration.md](../architecture/configuration.md).
 
 ## Network flow
 

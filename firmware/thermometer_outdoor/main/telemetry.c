@@ -10,7 +10,7 @@ typedef struct {
     int64_t cat;
 } telemetry_packet_t;
 
-#define QUEUE_MAX_ITEMS CONFIG_TELEMETRY_QUEUE_MAX_ITEMS
+#define QUEUE_MAX_ITEMS CONFIG_TEL_QUEUE_MAX
 
 static telemetry_packet_t s_queue[QUEUE_MAX_ITEMS];
 static size_t s_head;

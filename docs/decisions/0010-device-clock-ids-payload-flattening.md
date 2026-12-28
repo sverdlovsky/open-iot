@@ -13,7 +13,7 @@ Devices can be offline from their Node and queue telemetry in RAM. The Node cann
 - `cat` is set by the device in Unix microseconds; the device clock synchronizes on every `hello`.
 - There is no telemetry id offset, packet id, or payload flattening. Each payload dictionary is stored as one telemetry row keyed by `cat`.
 - Telemetry stores no `received_at`; duplicate timestamps are ignored by the `cat` primary key.
-- The device queue is an in-memory list bounded by `TELEMETRY_QUEUE_MAX_ITEMS`. Each measurement appends one packet; if full the oldest item is removed. The whole queue is sent and cleared on `200`; otherwise it is retried after the next measurement.
+- The device queue is an in-memory list bounded by `TEL_QUEUE_MAX`. Each measurement appends one packet; if full the oldest item is removed. The whole queue is sent and cleared on `200`; otherwise it is retried after the next measurement.
 
 ## Consequences
 

@@ -33,36 +33,39 @@ Device firmware settings are Kconfig options changed with `idf.py menuconfig` un
 
 | Setting | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `PRIMARY_NODE` | compile-time IPv4 address | required per build unless `PRIMARY_NODE_IPV6` is set | IPv4 address of the Node contacted for `hello` and telemetry. May be empty when `PRIMARY_NODE_IPV6` is set. Copied to NVS on first boot only when NVS has no primary Node value; an existing NVS value wins. |
-| `PRIMARY_NODE_IPV6` | compile-time IPv6 address | empty | IPv6 address of the Node contacted for `hello` and telemetry. May be empty when `PRIMARY_NODE` is set. Copied to NVS on first boot only when NVS has no IPv6 primary Node value; an existing NVS value wins. |
-| `DEVICE_ID` | integer | required | Factory-assigned device id, stable across re-flashing. |
-| `DEVICE_NAME` | string | required | Human-readable name sent in `hello`. |
-| `DEVICE_KIND` | string | required | Kind, for example `thermometer_indoor` or `thermometer_outdoor`. |
-| `DEVICE_ROOM` | string | optional | Room grouping label; sent as `null` when empty. |
-| `WIFI_SSID` | string | required per build | Wi-Fi station network name. |
-| `WIFI_PASSWORD` | string | optional | Wi-Fi station password; empty selects an open network. |
-| `DEVICE_IPV4` | IPv4 address string | empty | Optional static IPv4 address. Empty uses DHCP when `USE_DHCP` is enabled, or disables IPv4 when `USE_DHCP` is disabled. |
-| `DEVICE_IPV4_NETMASK` | IPv4 address string | `255.255.255.0` | Netmask used with a static `DEVICE_IPV4`. |
-| `DEVICE_IPV4_GATEWAY` | IPv4 address string | empty | Gateway used with a static `DEVICE_IPV4`; empty means `0.0.0.0` (on-link only). |
-| `DEVICE_IPV6` | IPv6 address string | empty | Optional static IPv6 address. Empty uses IPv6 router advertisements (SLAAC) when `USE_DHCP` is enabled, or disables IPv6 global addressing when `USE_DHCP` is disabled. A filled value disables IPv6 RA/SLAAC. |
-| `USE_DHCP` | boolean | `true` | Listen for DHCPv4 and IPv6 router advertisements (SLAAC). When disabled, only static addresses are used. |
-| `TELEMETRY_INTERVAL_SECONDS` | integer | `60` | Measurement and send-attempt timer. Every measurement creates a telemetry packet; there are no liveness-only requests. |
-| `TELEMETRY_QUEUE_MAX_ITEMS` | integer | `1440` | Maximum number of packets in the RAM queue. When full, the oldest packet is removed on each measurement before appending the new one. |
-| `USE_UDP` | boolean | `false` | TCP is used by default. UDP is not implemented; `true` must fail fast/panic. |
+| `NODE_IPV4` | compile-time IPv4 address | required per build unless `NODE_IPV6` is set | IPv4 address of the primary Node contacted for `hello` and telemetry. May be empty when `NODE_IPV6` is set. Copied to NVS on first boot only when NVS has no primary Node value; an existing NVS value wins. |
+| `NODE_IPV6` | compile-time IPv6 address | empty | IPv6 address of the primary Node contacted for `hello` and telemetry. May be empty when `NODE_IPV4` is set. Copied to NVS on first boot only when NVS has no IPv6 primary Node value; an existing NVS value wins. |
+| `DEVICE_ID` | integer | `1` | Factory-assigned device id, stable across re-flashing. |
+| `DEVICE_NAME` | string | `Outdoor thermometer` | Human-readable name sent in `hello`. |
+| `DEVICE_KIND` | string | `thermometer_outdoor` | Kind, for example `thermometer_indoor` or `thermometer_outdoor`. |
+| `DEVICE_ROOM` | string | empty | Room grouping label; sent as `null` when empty. |
 | `DS18B20_GPIO` | integer | `4` | ESP32-C3 GPIO connected to the DS18B20 DATA pin for `thermometer_outdoor`; use an external 4.7 kOhm pull-up to 3.3 V. |
+| `WIFI_SSID` | string | empty | Wi-Fi station network name. Required per build. |
+| `WIFI_PASSWORD` | string | empty | Wi-Fi station password; empty selects an open network. |
+| `USE_DHCP` | boolean | `true` | Listen for DHCPv4 and IPv6 router advertisements (SLAAC). When disabled, only static addresses are used. |
+| `IPV4` | IPv4 address string | empty | Optional static IPv4 address. Empty uses DHCP when `USE_DHCP` is enabled, or disables IPv4 when `USE_DHCP` is disabled. |
+| `IPV4_NETMASK` | IPv4 address string | `255.255.255.0` | Netmask used with a static `IPV4`. |
+| `IPV4_GATEWAY` | IPv4 address string | empty | Gateway used with a static `IPV4`; empty means `0.0.0.0` (on-link only). |
+| `IPV6` | IPv6 address string | empty | Optional static IPv6 address. Empty uses IPv6 router advertisements (SLAAC) when `USE_DHCP` is enabled, or disables IPv6 global addressing when `USE_DHCP` is disabled. A filled value disables IPv6 RA/SLAAC. |
+| `IPV6_GATEWAY` | IPv6 address string | empty | Optional IPv6 default gateway (router) used with static `IPV6`. Leave empty when the gateway is learned from RA or when the primary Node is on-link. |
+| `TEL_INTERVAL` | integer | `60` | Measurement and send-attempt timer. Every measurement creates a telemetry packet; there are no liveness-only requests. |
+| `TEL_QUEUE_MAX` | integer | `1440` | Maximum number of packets in the RAM queue. When full, the oldest packet is removed on each measurement before appending the new one. |
+| `USE_UDP` | boolean | `false` | TCP is used by default. UDP is not implemented; `true` must fail fast/panic. |
 
 Primary Node addresses are stored in NVS; other firmware settings are compile-time Kconfig options. The telemetry retry queue is only in RAM and is cleared by a `200` response from the Node. Device time is synchronized from the Node during every `hello`; telemetry timestamps are Unix microseconds.
 
 Firmware can operate with IPv4 only, IPv6 only, or dual-stack. If both primary Node addresses are configured, the device tries IPv4 first and falls back to IPv6. The `ip` field in `hello` reports the preferred device IPv4 address, or the device IPv6 address when IPv4 is unavailable.
 
-Device primary Node reset flow: flash a separate simple firmware that clears NVS, then flash the main firmware again so the compiled `PRIMARY_NODE` and `PRIMARY_NODE_IPV6` fallbacks are copied into NVS.
+IPv6 has no netmask setting: lwIP uses an implied /64 on-link prefix for static IPv6 addresses. A gateway is normally learned from router advertisements (RA); static `IPV6` works on-link without `IPV6_GATEWAY`, and `IPV6_GATEWAY` supplies a static default router for off-link Nodes.
+
+Device primary Node reset flow: flash a separate simple firmware that clears NVS, then flash the main firmware again so the compiled `NODE_IPV4` and `NODE_IPV6` fallbacks are copied into NVS.
 
 ## Timing example
 
 With defaults:
 
 - a measurement and queue send attempt occurs every 60 seconds;
-- the queue can hold up to 60 packets, dropping the oldest on overflow one per measurement;
+- the queue can hold up to 1440 packets, dropping the oldest on overflow one per measurement;
 - the weather page refreshes by default every 60 seconds while open;
 - a device that fails `/health` stays blue while its latest telemetry is within 15 minutes.
 

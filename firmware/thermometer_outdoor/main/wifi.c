@@ -1,6 +1,7 @@
 #include "wifi.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -14,7 +15,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
+#include "lwip/ip6_addr.h"
+#include "lwip/nd6.h"
+#include "lwip/netif.h"
 #include "lwip/opt.h"
+#include "lwip/priv/nd6_priv.h"
 #include "sdkconfig.h"
 
 #define WIFI_LINK_UP_BIT BIT0
@@ -31,6 +36,10 @@
 #define IPV6_ENABLED 1
 #else
 #define IPV6_ENABLED 0
+#endif
+
+#if IPV6_ENABLED
+extern void *esp_netif_get_netif_impl(esp_netif_t *esp_netif);
 #endif
 
 static const char *TAG = "wifi";
@@ -90,17 +99,17 @@ static esp_err_t configure_static_ipv4(esp_netif_t *netif) {
     esp_ip4_addr_t netmask = {0};
     esp_ip4_addr_t gateway = {0};
 
-    if (esp_netif_str_to_ip4(CONFIG_DEVICE_IPV4, &ip) != ESP_OK) {
-        ESP_LOGE(TAG, "Invalid DEVICE_IPV4: %s", CONFIG_DEVICE_IPV4);
+    if (esp_netif_str_to_ip4(CONFIG_IPV4, &ip) != ESP_OK) {
+        ESP_LOGE(TAG, "Invalid IPV4: %s", CONFIG_IPV4);
         return ESP_ERR_INVALID_ARG;
     }
-    if (esp_netif_str_to_ip4(CONFIG_DEVICE_IPV4_NETMASK, &netmask) != ESP_OK) {
-        ESP_LOGE(TAG, "Invalid DEVICE_IPV4_NETMASK: %s", CONFIG_DEVICE_IPV4_NETMASK);
+    if (esp_netif_str_to_ip4(CONFIG_IPV4_NETMASK, &netmask) != ESP_OK) {
+        ESP_LOGE(TAG, "Invalid IPV4_NETMASK: %s", CONFIG_IPV4_NETMASK);
         return ESP_ERR_INVALID_ARG;
     }
-    if (CONFIG_DEVICE_IPV4_GATEWAY[0] != '\0' &&
-        esp_netif_str_to_ip4(CONFIG_DEVICE_IPV4_GATEWAY, &gateway) != ESP_OK) {
-        ESP_LOGE(TAG, "Invalid DEVICE_IPV4_GATEWAY: %s", CONFIG_DEVICE_IPV4_GATEWAY);
+    if (CONFIG_IPV4_GATEWAY[0] != '\0' &&
+        esp_netif_str_to_ip4(CONFIG_IPV4_GATEWAY, &gateway) != ESP_OK) {
+        ESP_LOGE(TAG, "Invalid IPV4_GATEWAY: %s", CONFIG_IPV4_GATEWAY);
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -122,17 +131,17 @@ static esp_err_t configure_static_ipv4(esp_netif_t *netif) {
         return err;
     }
 
-    ESP_LOGI(TAG, "Static IPv4: %s netmask %s gateway %s", CONFIG_DEVICE_IPV4,
-             CONFIG_DEVICE_IPV4_NETMASK,
-             CONFIG_DEVICE_IPV4_GATEWAY[0] != '\0' ? CONFIG_DEVICE_IPV4_GATEWAY : "0.0.0.0");
+    ESP_LOGI(TAG, "Static IPv4: %s netmask %s gateway %s", CONFIG_IPV4,
+             CONFIG_IPV4_NETMASK,
+             CONFIG_IPV4_GATEWAY[0] != '\0' ? CONFIG_IPV4_GATEWAY : "0.0.0.0");
     return ESP_OK;
 }
 
 #if IPV6_ENABLED
 static esp_err_t configure_static_ipv6(esp_netif_t *netif) {
     esp_ip6_addr_t address = {0};
-    if (esp_netif_str_to_ip6(CONFIG_DEVICE_IPV6, &address) != ESP_OK) {
-        ESP_LOGE(TAG, "Invalid DEVICE_IPV6: %s", CONFIG_DEVICE_IPV6);
+    if (esp_netif_str_to_ip6(CONFIG_IPV6, &address) != ESP_OK) {
+        ESP_LOGE(TAG, "Invalid IPV6: %s", CONFIG_IPV6);
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -144,12 +153,12 @@ static esp_err_t configure_static_ipv6(esp_netif_t *netif) {
 
     esp_err_t err = esp_netif_add_ip6_address(netif, address, true);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to add static IPv6 %s: %s", CONFIG_DEVICE_IPV6,
+        ESP_LOGE(TAG, "Failed to add static IPv6 %s: %s", CONFIG_IPV6,
                  esp_err_to_name(err));
         return err;
     }
 
-    ESP_LOGI(TAG, "Static IPv6: %s", CONFIG_DEVICE_IPV6);
+    ESP_LOGI(TAG, "Static IPv6: %s", CONFIG_IPV6);
     return ESP_OK;
 }
 
@@ -163,6 +172,105 @@ static bool get_preferred_ipv6(esp_netif_t *netif, char *out, size_t out_size) {
         }
     }
     return false;
+}
+
+typedef struct {
+    esp_netif_t *esp_netif;
+    esp_ip6_addr_t gateway;
+} ipv6_gateway_context_t;
+
+static esp_err_t add_static_ipv6_gateway_exec(void *context) {
+    ipv6_gateway_context_t *args = (ipv6_gateway_context_t *)context;
+    struct netif *netif = (struct netif *)esp_netif_get_netif_impl(args->esp_netif);
+    if (netif == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    ip6_addr_t router_addr;
+    memset(&router_addr, 0, sizeof(router_addr));
+    for (int i = 0; i < 4; i++) {
+        router_addr.addr[i] = args->gateway.addr[i];
+    }
+    ip6_addr_assign_zone(&router_addr, IP6_UNICAST, netif);
+    if (ip6_addr_isany(&router_addr)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    s8_t neighbor_index = -1;
+    s8_t free_neighbor_index = -1;
+    for (s8_t i = 0; i < LWIP_ND6_NUM_NEIGHBORS; i++) {
+        if (neighbor_cache[i].state != ND6_NO_ENTRY) {
+            if (neighbor_cache[i].netif == netif &&
+                ip6_addr_cmp(&neighbor_cache[i].next_hop_address, &router_addr)) {
+                neighbor_index = i;
+                break;
+            }
+        } else if (free_neighbor_index < 0) {
+            free_neighbor_index = i;
+        }
+    }
+
+    if (neighbor_index < 0) {
+        if (free_neighbor_index < 0) {
+            return ESP_ERR_NO_MEM;
+        }
+        neighbor_index = free_neighbor_index;
+        memset(&neighbor_cache[neighbor_index], 0,
+               sizeof(neighbor_cache[neighbor_index]));
+        ip6_addr_set(&neighbor_cache[neighbor_index].next_hop_address, &router_addr);
+        neighbor_cache[neighbor_index].netif = netif;
+        neighbor_cache[neighbor_index].state = ND6_INCOMPLETE;
+        neighbor_cache[neighbor_index].counter.probes_sent = 0;
+    }
+    neighbor_cache[neighbor_index].isrouter = 1;
+
+    s8_t router_index = -1;
+    s8_t free_router_index = -1;
+    for (s8_t i = 0; i < LWIP_ND6_NUM_ROUTERS; i++) {
+        if (default_router_list[i].neighbor_entry == &neighbor_cache[neighbor_index]) {
+            router_index = i;
+            break;
+        }
+        if (default_router_list[i].neighbor_entry == NULL && free_router_index < 0) {
+            free_router_index = i;
+        }
+    }
+
+    if (router_index < 0) {
+        if (free_router_index < 0) {
+            neighbor_cache[neighbor_index].isrouter = 0;
+            return ESP_ERR_NO_MEM;
+        }
+        router_index = free_router_index;
+        default_router_list[router_index].neighbor_entry =
+            &neighbor_cache[neighbor_index];
+        default_router_list[router_index].flags = 0;
+    }
+    default_router_list[router_index].invalidation_timer = UINT32_MAX;
+    nd6_clear_destination_cache();
+    return ESP_OK;
+}
+
+static esp_err_t configure_static_ipv6_gateway(esp_netif_t *netif) {
+    esp_ip6_addr_t gateway = {0};
+    if (esp_netif_str_to_ip6(CONFIG_IPV6_GATEWAY, &gateway) != ESP_OK) {
+        ESP_LOGE(TAG, "Invalid IPV6_GATEWAY: %s", CONFIG_IPV6_GATEWAY);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    ipv6_gateway_context_t context = {
+        .esp_netif = netif,
+        .gateway = gateway,
+    };
+    esp_err_t err = esp_netif_tcpip_exec(add_static_ipv6_gateway_exec, &context);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to add static IPv6 gateway %s: %s",
+                 CONFIG_IPV6_GATEWAY, esp_err_to_name(err));
+        return err;
+    }
+
+    ESP_LOGI(TAG, "Static IPv6 gateway: %s", CONFIG_IPV6_GATEWAY);
+    return ESP_OK;
 }
 #endif
 
@@ -186,8 +294,8 @@ esp_err_t wifi_connect_and_wait(const char *primary_node_ipv4,
         return ESP_ERR_INVALID_STATE;
     }
 
-    const bool static_ipv4 = CONFIG_DEVICE_IPV4[0] != '\0';
-    const bool static_ipv6 = CONFIG_DEVICE_IPV6[0] != '\0';
+    const bool static_ipv4 = CONFIG_IPV4[0] != '\0';
+    const bool static_ipv6 = CONFIG_IPV6[0] != '\0';
     const bool dhcpv4_enabled = USE_DHCP_ENABLED && !static_ipv4;
     const bool ra_enabled = USE_DHCP_ENABLED && !static_ipv6;
 
@@ -199,11 +307,11 @@ esp_err_t wifi_connect_and_wait(const char *primary_node_ipv4,
 #endif
 
     if (need_ipv4 && !static_ipv4 && !dhcpv4_enabled) {
-        ESP_LOGE(TAG, "IPv4 primary Node is configured but DHCP is disabled and DEVICE_IPV4 is empty");
+        ESP_LOGE(TAG, "IPv4 primary Node is configured but DHCP is disabled and IPV4 is empty");
         return ESP_ERR_INVALID_STATE;
     }
     if (need_ipv6 && !static_ipv6 && !ra_enabled) {
-        ESP_LOGE(TAG, "IPv6 primary Node is configured but RA is disabled and DEVICE_IPV6 is empty");
+        ESP_LOGE(TAG, "IPv6 primary Node is configured but RA is disabled and IPV6 is empty");
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -328,6 +436,12 @@ esp_err_t wifi_connect_and_wait(const char *primary_node_ipv4,
         have_ipv6 = true;
         xEventGroupSetBits(s_wifi_events, IPV6_READY_BIT);
     }
+    if (CONFIG_IPV6_GATEWAY[0] != '\0') {
+        err = configure_static_ipv6_gateway(sta_netif);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
 #endif
 
     EventBits_t wait_bits = 0;
@@ -348,7 +462,7 @@ esp_err_t wifi_connect_and_wait(const char *primary_node_ipv4,
 
 #if IPV6_ENABLED
     if (static_ipv6) {
-        snprintf(addresses->ipv6, sizeof(addresses->ipv6), "%s", CONFIG_DEVICE_IPV6);
+        snprintf(addresses->ipv6, sizeof(addresses->ipv6), "%s", CONFIG_IPV6);
     } else {
         get_preferred_ipv6(sta_netif, addresses->ipv6, sizeof(addresses->ipv6));
     }

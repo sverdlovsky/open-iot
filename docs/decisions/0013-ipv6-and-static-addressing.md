@@ -9,11 +9,11 @@ The outdoor thermometer needs IPv6 support and must be usable with IPv6 only whe
 
 ## Decision
 
-- Primary Node addresses are configured separately as `PRIMARY_NODE` (IPv4) and `PRIMARY_NODE_IPV6` (IPv6), both with NVS fallback storage. Either or both may be empty, but at least one must be set.
-- Device addresses are configured as `DEVICE_IPV4` (empty by default) and `DEVICE_IPV6` (empty by default), with `DEVICE_IPV4_NETMASK` (default `255.255.255.0`) and optional `DEVICE_IPV4_GATEWAY`.
+- Primary Node addresses are configured separately as `NODE_IPV4` (IPv4) and `NODE_IPV6` (IPv6), both with NVS fallback storage. Either or both may be empty, but at least one must be set.
+- Device addresses are configured as `IPV4` (empty by default) and `IPV6` (empty by default), with `IPV4_NETMASK` (default `255.255.255.0`), optional `IPV4_GATEWAY`, and optional `IPV6_GATEWAY`. Static IPv6 uses lwIP's implied /64 on-link prefix; `IPV6_GATEWAY` installs a static default router for off-link Nodes.
 - `USE_DHCP` is a single boolean setting (default `true`) that controls listening for both DHCPv4 and IPv6 router advertisements (SLAAC).
-- A filled `DEVICE_IPV4` disables DHCPv4 and applies the static IPv4 address. A filled `DEVICE_IPV6` disables RA/SLAAC and applies the static IPv6 address.
-- When `DEVICE_IPV4` is empty and `USE_DHCP` is disabled, IPv4 is not configured. When `DEVICE_IPV6` is empty and `USE_DHCP` is disabled, IPv6 global addressing is not configured.
+- A filled `IPV4` disables DHCPv4 and applies the static IPv4 address. A filled `IPV6` disables RA/SLAAC and applies the static IPv6 address.
+- When `IPV4` is empty and `USE_DHCP` is disabled, IPv4 is not configured. When `IPV6` is empty and `USE_DHCP` is disabled, IPv6 global addressing is not configured.
 - If both primary Node addresses are set, HTTP requests try IPv4 first and fall back to IPv6. The `hello` request reports IPv4 when available, otherwise IPv6.
 
 ## Consequences

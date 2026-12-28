@@ -39,5 +39,5 @@ No required controllable parameters are defined yet. Metadata is stored in the d
 ## Provisioning
 
 - `DEVICE_KIND=thermometer_indoor`.
-- `PRIMARY_NODE` is compiled as the fallback and stored in NVS on first boot when NVS is empty.
+- `NODE_IPV4` or `NODE_IPV6` is compiled as the fallback and stored in NVS on first boot when NVS is empty.
 - Configuration and primary Node settings live in NVS. Resetting NVS requires the separate NVS-clear firmware flow.

@@ -12,8 +12,8 @@ There is no separate liveness request or presence record in the new model. Devic
 
 ## Device timing and telemetry queue
 
-- The device measures on its timer (`TELEMETRY_INTERVAL_SECONDS`, default `60`) and appends a packet to an in-memory queue.
-- The queue length is limited by `TELEMETRY_QUEUE_MAX_ITEMS`. When full, the oldest item is removed on each measurement before appending the new one.
+- The device measures on its timer (`TEL_INTERVAL`, default `60`) and appends a packet to an in-memory queue.
+- The queue length is limited by `TEL_QUEUE_MAX`. When full, the oldest item is removed on each measurement before appending the new one.
 - The whole queue is sent to the Node. A `200` response clears the queue; any failure leaves it untouched for the next measurement attempt.
 - The queue lives only in RAM. A reboot loses queued telemetry, while state and primary Node settings remain in NVS.
 - The device continues measuring and trying to send while the Node is unavailable.

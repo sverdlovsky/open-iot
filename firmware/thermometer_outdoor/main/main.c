@@ -138,7 +138,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(storage_get_primary_node_ipv6(primary_node_ipv6,
                                                   sizeof(primary_node_ipv6)));
     if (primary_node[0] == '\0' && primary_node_ipv6[0] == '\0') {
-        ESP_LOGE(TAG, "Both PRIMARY_NODE and PRIMARY_NODE_IPV6 are empty");
+        ESP_LOGE(TAG, "Both NODE_IPV4 and NODE_IPV6 are empty");
         abort();
     }
     ESP_LOGI(TAG, "Primary Node IPv4: %s",
@@ -228,7 +228,7 @@ void app_main(void) {
         }
 
         TickType_t interval_ticks =
-            pdMS_TO_TICKS((uint32_t)CONFIG_TELEMETRY_INTERVAL_SECONDS * 1000U);
+            pdMS_TO_TICKS((uint32_t)CONFIG_TEL_INTERVAL * 1000U);
         TickType_t elapsed_ticks = xTaskGetTickCount() - cycle_start;
         if (elapsed_ticks < interval_ticks) {
             vTaskDelay(interval_ticks - elapsed_ticks);
