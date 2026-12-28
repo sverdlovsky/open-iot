@@ -15,12 +15,12 @@ On each measurement timer tick the device reads SHT40 and creates one packet:
 
 ```json
 {
-  "payload": {"t": 22.4, "humidity": 45},
+  "payload": {"t": 22.4, "h": 45},
   "cat": 1766481600000000
 }
 ```
 
-- Temperature is sent under key `t`; humidity uses key `humidity`.
+- Temperature is sent under key `t`; humidity uses key `h`.
 - The Node reads the indoor widget value from the latest `payload.t` for `kind = 'thermometer_indoor'`.
 - The Node stores the dictionary without kind-specific validation.
 - Offline readings stay in the RAM queue and retry with the shared device-to-Node protocol.
