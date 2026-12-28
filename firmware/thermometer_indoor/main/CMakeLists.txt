@@ -1,0 +1,24 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "wifi.c"
+        "storage.c"
+        "sht40.c"
+        "telemetry.c"
+        "json_util.c"
+        "device_http.c"
+        "health_server.c"
+        "direct_api.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        esp_driver_i2c
+        esp_event
+        esp_http_client
+        esp_http_server
+        esp_netif
+        esp_rom
+        esp_wifi
+        freertos
+        lwip
+        nvs_flash
+)

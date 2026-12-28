@@ -1,0 +1,150 @@
+menu "Open-IoT device settings"
+
+    config DEVICE_ID
+        int "DEVICE_ID"
+        range 1 2147483647
+        default 1
+        help
+            Factory-assigned device id. It is stable across re-flashing.
+
+    config DEVICE_NAME
+        string "DEVICE_NAME"
+        default "Indoor thermometer"
+        help
+            Human-readable device name sent in hello.
+
+    config DEVICE_KIND
+        string "DEVICE_KIND"
+        default "thermometer_indoor"
+        help
+            Device kind string sent in hello.
+
+    config DEVICE_ROOM
+        string "DEVICE_ROOM"
+        default ""
+        help
+            Optional room grouping label. Leave empty to send null.
+
+    config SHT40_SDA_GPIO
+        int "SHT40_SDA_GPIO"
+        range 0 21
+        default 3
+        help
+            ESP32-C3 GPIO connected to the SHT40 I2C SDA line. Use external
+            pull-up resistor from SDA to 3.3 V.
+
+    config SHT40_SCL_GPIO
+        int "SHT40_SCL_GPIO"
+        range 0 21
+        default 4
+        help
+            ESP32-C3 GPIO connected to the SHT40 I2C SCL line. Use external
+            pull-up resistor from SCL to 3.3 V.
+
+    config TEL_INTERVAL
+        int "TEL_INTERVAL"
+        range 1 86400
+        default 60
+        help
+            Measurement and telemetry send-attempt interval in seconds.
+
+    config TEL_QUEUE_MAX
+        int "TEL_QUEUE_MAX"
+        range 1 86400
+        default 1440
+        help
+            Maximum number of telemetry packets kept in RAM.
+
+    config WIFI_SSID
+        string "WIFI_SSID"
+        default ""
+        help
+            Wi-Fi station SSID. Required per build.
+
+    config WIFI_PASSWORD
+        string "WIFI_PASSWORD"
+        default ""
+        help
+            Wi-Fi station password. Leave empty for an open network.
+
+    config USE_DHCP
+        bool "USE_DHCP"
+        default y
+        help
+            Listen for DHCPv4 and IPv6 router advertisements (SLAAC).
+            When disabled, the device ignores DHCP and RA and uses only
+            static addresses. A filled IPV4 or IPV6 also disables the
+            corresponding automatic configuration.
+
+    config IPV4
+        string "IPV4"
+        default ""
+        help
+            Optional static IPv4 address of the device. Leave empty to use
+            DHCP when USE_DHCP is enabled, or to disable IPv4 when USE_DHCP
+            is disabled.
+
+    config IPV4_NETMASK
+        string "IPV4_NETMASK"
+        default "255.255.255.0"
+        help
+            IPv4 netmask used when IPV4 is set.
+
+    config IPV4_GATEWAY
+        string "IPV4_GATEWAY"
+        default ""
+        help
+            IPv4 gateway used when IPV4 is set. Leave empty to use
+            0.0.0.0 (on-link traffic only).
+
+    config NODE_IPV4
+        string "NODE_IPV4"
+        default ""
+        help
+            IPv4 address of the primary Node contacted for hello and
+            telemetry. May be left empty when NODE_IPV6 is set.
+            On first boot it is copied into NVS when NVS has no primary Node
+            value. An existing NVS value takes precedence after that.
+
+    config IPV6
+        string "IPV6"
+        default ""
+        help
+            Optional static IPv6 address of the device. Leave empty to use
+            IPv6 router advertisements (SLAAC) when USE_DHCP is enabled, or
+            to disable IPv6 global addressing when USE_DHCP is disabled.
+            Setting IPV6 disables IPv6 RA/SLAAC.
+
+    config IPV6_PREFIX
+        string "IPV6_PREFIX"
+        range 64 64
+        default 64
+        help
+            The standard subnet prefix length for a single local network
+            segment.
+
+    config IPV6_GATEWAY
+        string "IPV6_GATEWAY"
+        default ""
+        help
+            Optional IPv6 default gateway (router) used with static IPV6.
+            Leave empty when the gateway is learned from router
+            advertisements or when the primary Node is on-link.
+
+    config NODE_IPV6
+        string "NODE_IPV6"
+        default ""
+        help
+            IPv6 address of the primary Node contacted for hello and
+            telemetry. May be left empty when NODE_IPV4 is set.
+            On first boot it is copied into NVS when NVS has no IPv6 primary
+            Node value. An existing NVS value takes precedence after that.
+
+    config USE_UDP
+        bool "USE_UDP"
+        default n
+        help
+            UDP is not implemented in MVP. Enabling this option makes the
+            firmware fail fast at boot.
+
+endmenu

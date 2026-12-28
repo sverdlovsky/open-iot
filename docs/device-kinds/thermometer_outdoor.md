@@ -28,7 +28,7 @@ On each measurement timer tick the device reads DS18B20 and creates one packet:
 
 ## State
 
-The MVP outdoor thermometer has no required controllable parameters. Its metadata (`ip`, `name`, `kind`, `room`) is stored in the database and updated by `hello`. Device configuration lives in NVS; future calibration parameters must be documented here and in the device firmware.
+The outdoor thermometer has no required controllable parameters. Its metadata (`ip`, `name`, `kind`, `room`) is stored in the database and updated by `hello`. Device configuration lives in NVS; future calibration parameters must be documented here and in the device firmware.
 
 ## Health and direct API
 
