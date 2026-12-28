@@ -22,7 +22,7 @@ On each measurement timer tick the device reads DS18B20 and creates one packet:
 
 - The payload is a single dictionary with one key, `t`.
 - `t` is a JSON number in degrees Celsius with one decimal place (0.1 C precision), read from the DS18B20 at 12-bit resolution and rounded to the nearest tenth. The value is stored in `Telemetry.payload` without Node-side kind validation.
-- If a DS18B20 read fails (no presence pulse, CRC mismatch, or out-of-range value), no packet is appended on that tick.
+- If a DS18B20 read fails (no presence pulse, CRC mismatch, or out-of-range value), no packet is appended on that tick. Enable debug logging on the `ds18b20` tag to inspect the raw scratchpad bytes and configuration register when diagnosing wiring or sensor issues.
 - Multiple readings while the Node is unreachable stay in the RAM queue as separate packets until the Node accepts them.
 - `cat` is set from the device clock synchronized during `hello` and is a Unix timestamp in microseconds. There is no packet id or offset.
 

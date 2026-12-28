@@ -134,7 +134,7 @@ esp_err_t ds18b20_read_temperature_tenths(int16_t *out_tenths) {
     ow_write_byte(OW_CMD_SKIP_ROM);
     ow_write_byte(OW_CMD_CONVERT_T);
 
-    vTaskDelay(pdMS_TO_TICKS(750));
+    vTaskDelay(pdMS_TO_TICKS(800));
 
     if (!ow_reset()) {
         return ESP_ERR_NOT_FOUND;
@@ -151,6 +151,14 @@ esp_err_t ds18b20_read_temperature_tenths(int16_t *out_tenths) {
         ESP_LOGW(TAG, "Scratchpad CRC mismatch");
         return ESP_ERR_INVALID_CRC;
     }
+
+    ESP_LOGD(TAG,
+             "Scratchpad: %02x %02x %02x %02x %02x %02x %02x %02x crc=%02x config=%02x",
+             (unsigned)scratchpad[0], (unsigned)scratchpad[1],
+             (unsigned)scratchpad[2], (unsigned)scratchpad[3],
+             (unsigned)scratchpad[4], (unsigned)scratchpad[5],
+             (unsigned)scratchpad[6], (unsigned)scratchpad[7],
+             (unsigned)scratchpad[8], (unsigned)scratchpad[4]);
 
     int16_t raw = (int16_t)(((uint16_t)scratchpad[1] << 8) | scratchpad[0]);
     double celsius = (double)raw * 0.0625;

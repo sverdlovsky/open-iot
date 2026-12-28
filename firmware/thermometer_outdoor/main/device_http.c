@@ -83,6 +83,11 @@ esp_err_t device_http_post(const char *host, int port, const char *path,
         esp_http_client_cleanup(client);
         return err;
     }
+    err = esp_http_client_set_header(client, "Connection", "close");
+    if (err != ESP_OK) {
+        esp_http_client_cleanup(client);
+        return err;
+    }
 
     err = esp_http_client_set_post_field(client, body, (int)strlen(body));
     if (err != ESP_OK) {
